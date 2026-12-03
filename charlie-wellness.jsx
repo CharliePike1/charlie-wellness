@@ -1393,6 +1393,7 @@ const BODY_PARTS = ["All", ...Object.keys(BODY_COLOR)];
 const SLOT_COLOR = { chest_press:"#FF8C42", chest_iso:"#FF5FA2", bicep:"#D4F53C", tricep:"#B06EFF", shoulder:"#5BC8FF", hinge:"#FF5FA2", squat:"#00E5CC", hamstring_iso:"#FF8C42", back_pull:"#3D8EFF", core_acc:"#FFC23D" };
 const CAT_LABEL = { chest_press:"Chest press", chest_iso:"Chest fly", bicep:"Biceps", tricep:"Triceps", shoulder:"Shoulders", hinge:"Hinge", squat:"Squat", hamstring_iso:"Hamstrings", back_pull:"Back pull", core_acc:"Core" };
 const exColor = e => BODY_COLOR[e?.body?.[0]] || C.yellow;
+const inkOn = hex => { const n = parseInt(hex.slice(1,7),16), l = (0.299*((n>>16)&255) + 0.587*((n>>8)&255) + 0.114*(n&255))/255; return l > 0.55 ? "#07080a" : "#ffffff"; };
 
 const MUSCLE_BODY = { chest:"Chest", shoulders:"Shoulders", biceps:"Arms", triceps:"Arms", forearms:"Grip", back:"Back", lats:"Back", traps:"Back", quads:"Legs", hamstrings:"Legs", calves:"Legs", adductors:"Legs", glutes:"Glutes", core:"Core", abs:"Core", obliques:"Core" };
 const POOL_BODY = { serratus:["Shoulders"], neck:["Neck"], tibialis:["Legs"], adductors:["Legs"], glutemed:["Glutes"], obliques:["Core"], forearms:["Grip"], wrists:["Grip"], shaolin:["Core"], fullbody:["Full body"], overall:["Mobility","Cardio"], back:["Back","Core"], legs:["Legs","Glutes"], core:["Core"], mobility:["Mobility"], functional:["Legs","Core"], mindbody:["Mobility"], cardio:["Cardio"] };
@@ -1422,7 +1423,28 @@ const COLLECTIONS = [
 ];
 
 const SUGGEST_POOLS = { A:["serratus","neck","forearms","wrists"], B:["tibialis","adductors","glutemed","obliques"], flex:["obliques","glutemed","serratus","tibialis"] };
-const suggestionsFor = key => SUGGEST_POOLS[key].map(id => seededShuffle(EXTRAS_POOLS[id].exercises, getDaySeed("sugg-"+id))[0].name);
+const PART_EXTRAS = { Chest:["serratus"], Back:["neck","obliques"], Shoulders:["serratus","neck"], Arms:["forearms","wrists"], Legs:["tibialis","adductors","glutemed"], Core:["obliques","glutemed"] };
+const suggestionsFor = (key, parts=[]) => {
+  const ids = key==="custom" ? [...new Set([...parts.flatMap(p=>PART_EXTRAS[p]||[]), "tibialis","serratus","neck","obliques"])].slice(0,4) : SUGGEST_POOLS[key];
+  return ids.map(id => seededShuffle(EXTRAS_POOLS[id].exercises, getDaySeed("sugg-"+id))[0].name);
+};
+
+// Build-your-own lift day: each body part maps to lift categories; slots spread across the parts you pick
+const LIFT_GROUPS = { Chest:["chest_press","chest_iso"], Back:["back_pull"], Shoulders:["shoulder"], Arms:["bicep","tricep"], Legs:["squat","hinge","hamstring_iso"], Core:["core_acc"] };
+const LIFT_PARTS = Object.keys(LIFT_GROUPS);
+const SPLIT_PARTS = { A:["Chest","Arms","Shoulders"], B:["Legs","Back","Core"] };
+const ALL_LIFT = [...LIFTING_A.exercises, ...LIFTING_B.exercises];
+const slotsPerPart = n => n===1 ? 5 : n===2 ? 3 : n<=4 ? 2 : 1;
+function customLift(parts) {
+  const per = slotsPerPart(parts.length), used = new Set(), categories = [], exercises = [];
+  for (const p of parts) for (let k = 0; k < per; k++) {
+    const cat = LIFT_GROUPS[p][k % LIFT_GROUPS[p].length];
+    const opts = seededShuffle(ALL_LIFT.filter(e=>e.cat===cat), getDaySeed("build-"+cat));
+    const ex = opts.find(e=>!used.has(e.name)) || opts[0];
+    used.add(ex.name); categories.push(cat); exercises.push(ex);
+  }
+  return { label:parts.join(" / ").toUpperCase(), color:BODY_COLOR[parts[0]], categories, exercises, pool:ALL_LIFT };
+}
 
 // Your own exercises + demo clips: list in localStorage, media files in IndexedDB
 const CUSTOM_KEY = "cw-custom-exercises", OVERRIDE_KEY = "cw-demo-overrides";
@@ -1471,7 +1493,7 @@ function Tag({ color, children }) {
 function CheckBtn({ on, color, onToggle, label }) {
   return (
     <button onClick={e=>{ e.stopPropagation(); onToggle(); }} aria-pressed={on} aria-label={`Mark ${label} done`}
-      style={{ width:"36px", height:"36px", flexShrink:0, borderRadius:"50%", border:`1.5px solid ${on?color:color+"66"}`, background:on?color:"transparent", color:on?"#07080a":"transparent", display:"grid", placeItems:"center", cursor:"pointer", padding:0, boxShadow:on?`0 0 14px ${color}99`:"none", transition:"all .2s ease" }}>
+      style={{ width:"36px", height:"36px", flexShrink:0, borderRadius:"50%", border:`1.5px solid ${on?color:color+"66"}`, background:on?color:"transparent", color:on?inkOn(color):"transparent", display:"grid", placeItems:"center", cursor:"pointer", padding:0, boxShadow:on?`0 0 14px ${color}99`:"none", transition:"all .2s ease" }}>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m3 8.5 3.2 3L13 4.5"/></svg>
     </button>
   );
@@ -1522,8 +1544,34 @@ function SessionPicker({ override, onSet }) {
   );
 }
 
-function TodayHeader({ title, accent, pct, eyebrow, override, scheduledLabel, onSetOverride, theme, onTheme }) {
+function BuildDay({ active, onToggle }) {
+  const sel = active || [];
+  return (
+    <div style={{ marginTop:"12px" }}>
+      <p style={mono({ fontSize:"9.5px", letterSpacing:"0.14em", color:UI.ink3, textTransform:"uppercase", marginBottom:"8px" })}>
+        {sel.length ? `Your mix · ${sel.length*slotsPerPart(sel.length)} exercises · tap to add or remove` : "Or build your own · tap any body parts"}
+      </p>
+      <div role="group" aria-label="Build your own day" style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:"6px" }}>
+        {LIFT_PARTS.map(p=>{
+          const on = sel.includes(p), c = BODY_COLOR[p], order = sel.indexOf(p)+1;
+          return (
+            <button key={p} onClick={()=>onToggle(p)} aria-pressed={on}
+              style={{ position:"relative", padding:"10px 4px", borderRadius:"12px", cursor:"pointer", ...mono({ fontSize:"10.5px", letterSpacing:"0.08em", fontWeight:on?700:500 }), textTransform:"uppercase",
+                border:`1px solid ${on?c:c+"55"}`, background:on?c:`${c}12`, color:on?inkOn(c):c, boxShadow:on?`0 0 16px -2px ${c}aa`:"none", transition:"all .15s ease" }}>
+              {p}
+              {on && sel.length>1 && <span aria-hidden="true" style={{ position:"absolute", top:"3px", right:"6px", fontSize:"8px", opacity:0.7 }}>{order}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function TodayHeader({ title, titleColors, accent, pct, eyebrow, override, scheduledLabel, onSetOverride, buildParts, onToggleBuild, theme, onTheme }) {
   const L = 2*Math.PI*31;
+  const chars = title.join("/").length;
+  const size = chars <= 10 ? "clamp(34px, 11.5vw, 52px)" : chars <= 16 ? "clamp(28px, 9vw, 42px)" : "clamp(24px, 7.4vw, 36px)";
   return (
     <header style={{ paddingTop:"calc(env(safe-area-inset-top) + 16px)" }}>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
@@ -1531,8 +1579,14 @@ function TodayHeader({ title, accent, pct, eyebrow, override, scheduledLabel, on
         <button onClick={onTheme} aria-label="Toggle background" style={{ background:"transparent", border:"none", cursor:"pointer", fontSize:"15px", opacity:0.5, color:UI.ink, padding:"4px" }}>{theme==="midnight"?"☀":"☽"}</button>
       </div>
       <div style={{ display:"grid", gridTemplateColumns:"minmax(0,1fr) auto", gap:"12px", alignItems:"center", marginTop:"6px" }}>
-        <h1 style={cond({ fontSize:"clamp(34px, 11.5vw, 52px)", lineHeight:0.92, color:accent, textShadow:`0 0 34px ${accent}88`, letterSpacing:"0.005em", whiteSpace:"nowrap" })}>
-          {title[0]}{title[1] && <><span style={{ color:UI.ink3, fontWeight:600, padding:"0 3px" }}>/</span>{title[1]}</>}
+        <h1 style={cond({ fontSize:size, lineHeight:0.95, color:accent, letterSpacing:"0.005em" })}>
+          {title.map((w,i)=>{
+            const c = titleColors?.[i] || accent;
+            return <span key={w} style={{ display:"inline-block", whiteSpace:"nowrap" }}>
+              <span style={{ color:c, textShadow:`0 0 30px ${c}88` }}>{w}</span>
+              {i<title.length-1 && <span style={{ color:UI.ink3, fontWeight:600, padding:"0 3px", textShadow:"none" }}>/</span>}
+            </span>;
+          })}
         </h1>
         <div style={{ position:"relative", width:"74px", height:"74px" }} aria-label={`${pct}% done today`}>
           <svg viewBox="0 0 74 74" style={{ width:"100%", height:"100%", transform:"rotate(-90deg)" }}>
@@ -1543,6 +1597,7 @@ function TodayHeader({ title, accent, pct, eyebrow, override, scheduledLabel, on
         </div>
       </div>
       <SessionPicker override={override} onSet={onSetOverride}/>
+      <BuildDay active={override==="custom" ? buildParts : null} onToggle={onToggleBuild}/>
       {override!==null && <p style={mono({ fontSize:"9px", color:UI.ink3, letterSpacing:"0.12em", marginTop:"8px" })}>SCHEDULED TODAY: {scheduledLabel} · TAP AUTO TO SWITCH BACK</p>}
     </header>
   );
@@ -1624,7 +1679,7 @@ function PartChips({ value, onChange }) {
     <div role="group" aria-label="Body part" style={{ display:"flex", gap:"6px", overflowX:"auto", padding:"12px 0", WebkitOverflowScrolling:"touch", flexShrink:0 }}>
       {BODY_PARTS.map(p=>{
         const c = BODY_COLOR[p] || UI.ink2, on = p===value;
-        return <button key={p} onClick={()=>onChange(p)} aria-pressed={on} style={{ flex:"0 0 auto", padding:"8px 12px", borderRadius:"20px", cursor:"pointer", ...mono({ fontSize:"11px", letterSpacing:"0.08em" }), border:`1px solid ${on?c:c+"55"}`, background:on?c:UI.surface, color:on?"#07080a":c, boxShadow:on?`0 0 14px ${c}88`:"none" }}>{p}</button>;
+        return <button key={p} onClick={()=>onChange(p)} aria-pressed={on} style={{ flex:"0 0 auto", padding:"8px 12px", borderRadius:"20px", cursor:"pointer", ...mono({ fontSize:"11px", letterSpacing:"0.08em" }), border:`1px solid ${on?c:c+"55"}`, background:on?c:UI.surface, color:on?inkOn(c):c, boxShadow:on?`0 0 14px ${c}88`:"none" }}>{p}</button>;
       })}
     </div>
   );
@@ -1883,13 +1938,16 @@ function Toast({ msg }) {
 
 export default function App() {
   const [tab,setTab] = useState("today");
-  const [dayOverride, setDayOverride] = usePersisted("dayOverride", null); // null | "A" | "B" | "flex"
+  const [dayOverride, setDayOverride] = usePersisted("dayOverride", null); // null | "A" | "B" | "flex" | "custom"
+  const [buildParts, setBuildParts] = usePersisted("buildParts", []);
   const day = useMemo(()=>{
+    if(dayOverride==="custom" && buildParts.length) return { type:"lift", split:"custom", parts:buildParts };
     if(dayOverride==="A")    return { type:"lift", split:"A" };
     if(dayOverride==="B")    return { type:"lift", split:"B" };
     if(dayOverride==="flex") return { type:"flex", isWeekend:true };
     return getDayPlan();
-  },[dayOverride]);
+  },[dayOverride, buildParts]);
+  const splitKey = day.split==="custom" ? "custom:"+day.parts.join("+") : day.split;
   const today = new Date().toLocaleDateString("en-US",{ weekday:"long", month:"short", day:"numeric" });
   const scheduled = getDayPlan();
   const scheduledLabel = scheduled.type==="lift" ? (scheduled.split==="A"?"ARMS/CHEST":"LEGS/BACK") : "FLEX";
@@ -1952,26 +2010,28 @@ export default function App() {
   // ── Lift: seeded picks, each slot swappable to anything ──
   const baseLiftPicks = useMemo(()=>{
     if(day.type!=="lift") return null;
+    if(day.split==="custom") return customLift(day.parts);
     return pickBalanced(day.split==="A"?LIFTING_A:LIFTING_B,"lift"+day.split);
   },[day]);
   const [liftSwaps, setLiftSwaps] = usePersisted("liftSwaps", {});
   const liftData = useMemo(()=>{
     if(!baseLiftPicks) return null;
-    const pool = day.split==="A"?LIFTING_A:LIFTING_B;
-    const exercises = baseLiftPicks.map((ex,i)=>{
-      const n = liftSwaps[`${day.split}-${i}`];
+    const pool = day.split==="custom" ? baseLiftPicks : day.split==="A" ? LIFTING_A : LIFTING_B;
+    const base = day.split==="custom" ? baseLiftPicks.exercises : baseLiftPicks;
+    const exercises = base.map((ex,i)=>{
+      const n = liftSwaps[`${splitKey}-${i}`];
       if(!n) return ex;
       if(typeof n==="string") { const f = findEx(n); return f ? { ...f, cat:ex.cat } : ex; }
-      const opts = pool.exercises.filter(e=>e.cat===ex.cat);
+      const opts = ALL_LIFT.filter(e=>e.cat===ex.cat);
       return opts[(opts.findIndex(e=>e.name===ex.name)+n)%opts.length];
     });
-    return { ...pool, exercises, pool:pool.exercises };
-  },[baseLiftPicks,liftSwaps,day,customByName]);
-  const splitLiftChecked = liftChecked[day.split]||{};
-  const setSplitLiftChecked = c=>setLiftChecked(f=>({...f,[day.split]:typeof c==="function"?c(f[day.split]||{}):c}));
+    return { ...pool, exercises, categories:exercises.map(e=>e.cat), pool:ALL_LIFT };
+  },[baseLiftPicks,liftSwaps,day,splitKey,customByName]);
+  const splitLiftChecked = liftChecked[splitKey]||{};
+  const setSplitLiftChecked = c=>setLiftChecked(f=>({...f,[splitKey]:typeof c==="function"?c(f[splitKey]||{}):c}));
   const chooseLift = (i,name)=>{
-    setLiftSwaps(s=>({...s,[`${day.split}-${i}`]:name}));
-    setLiftChecked(f=>{const pc={...(f[day.split]||{})};delete pc[i];return{...f,[day.split]:pc};});
+    setLiftSwaps(s=>({...s,[`${splitKey}-${i}`]:name}));
+    setLiftChecked(f=>{const pc={...(f[splitKey]||{})};delete pc[i];return{...f,[splitKey]:pc};});
     setAddons(a=>a.filter(n=>n!==name));
   };
 
@@ -2034,8 +2094,15 @@ export default function App() {
   const appCtx = { findEx, overrides, prWeights, inToday, addToToday:n=>{ addToToday(n); setDemo(null); }, setOwnClip, clearOwnClip, deleteCustom, setPR };
 
   // ── Today's plan and progress ──
-  const accent = day.type==="lift" ? (day.split==="A"?C.yellow:C.teal) : day.isWeekend ? C.orange : C.purple;
-  const title = day.type==="lift" ? (day.split==="A"?["Arms","Chest"]:["Legs","Back"]) : day.isWeekend ? ["Flex","Day"] : ["Yoga","Core"];
+  const accent = day.split==="custom" ? BODY_COLOR[day.parts[0]] : day.type==="lift" ? (day.split==="A"?C.yellow:C.teal) : day.isWeekend ? C.orange : C.purple;
+  const title = day.split==="custom" ? day.parts : day.type==="lift" ? (day.split==="A"?["Arms","Chest"]:["Legs","Back"]) : day.isWeekend ? ["Flex","Day"] : ["Yoga","Core"];
+  const titleColors = day.split==="custom" ? day.parts.map(p=>BODY_COLOR[p]) : null;
+  const toggleBuild = p => {
+    const cur = dayOverride==="custom" ? buildParts : [];
+    const next = cur.includes(p) ? cur.filter(x=>x!==p) : [...cur, p];
+    if (!next.length) { setBuildParts([]); setDayOverride(null); toast("Back to today's scheduled workout"); return; }
+    setBuildParts(next); setDayOverride("custom");
+  };
   const flexPoolIds = day.type==="flex" ? (day.isWeekend ? Object.keys(FLEX_POOLS) : ["core"]) : [];
   const flexTotals = flexPoolIds.map(pid=>({ pid, done:Object.values(flexChecked[pid]||{}).filter(Boolean).length }));
   const workTotal = (liftData ? liftData.exercises.length : 0) + addons.length + REHAB.length
@@ -2043,21 +2110,22 @@ export default function App() {
   const workDone = Object.values(splitLiftChecked).filter(Boolean).length + addons.filter(n=>addonChecked[n]).length
     + Object.values(rehabChecked).filter(Boolean).length + flexTotals.reduce((a,t)=>a+t.done,0);
   const pct = workTotal ? Math.min(100, Math.round(workDone/workTotal*100)) : 0;
-  const suggestions = suggestionsFor(day.type==="lift" ? day.split : "flex");
+  const suggestions = suggestionsFor(day.type==="lift" ? day.split : "flex", day.parts);
 
   // Guided mode runs the five slots, then any add-ons
   const guidedData = liftData ? { ...liftData, exercises:[...liftData.exercises, ...addons.map(findEx).filter(Boolean)] } : null;
-  const guidedChecked = { ...splitLiftChecked, ...Object.fromEntries(addons.map((n,j)=>[5+j, !!addonChecked[n]])) };
+  const slotCount = liftData ? liftData.exercises.length : 0;
+  const guidedChecked = { ...splitLiftChecked, ...Object.fromEntries(addons.map((n,j)=>[slotCount+j, !!addonChecked[n]])) };
   const setGuidedChecked = upd => {
     const next = typeof upd==="function" ? upd(guidedChecked) : upd;
-    setSplitLiftChecked(Object.fromEntries(Object.entries(next).filter(([k])=>+k<5)));
-    setAddonChecked(c=>({ ...c, ...Object.fromEntries(addons.map((n,j)=>[n, !!next[5+j]])) }));
+    setSplitLiftChecked(Object.fromEntries(Object.entries(next).filter(([k])=>+k<slotCount)));
+    setAddonChecked(c=>({ ...c, ...Object.fromEntries(addons.map((n,j)=>[n, !!next[slotCount+j]])) }));
   };
 
   const openSwap = (i) => {
     const ex = liftData.exercises[i], cat = ex.cat, color = SLOT_COLOR[cat] || accent;
     setSheet({ kind:"pick", eyebrow:`Slot ${i+1} · ${CAT_LABEL[cat]}`, title:`Swap ${CAT_LABEL[cat]}`, sub:<>Replacing <b>{ex.name}</b></>, color,
-      primary:{ label:CAT_LABEL[cat].toUpperCase(), names:(day.split==="A"?LIFTING_A:LIFTING_B).exercises.filter(e=>e.cat===cat).map(e=>e.name) },
+      primary:{ label:CAT_LABEL[cat].toUpperCase(), names:ALL_LIFT.filter(e=>e.cat===cat).map(e=>e.name) },
       onPick:name=>{ chooseLift(i,name); setSheet(null); toast(name===ex.name ? `Kept ${name}` : `Swapped in ${name}`); } });
   };
   const openFlexSwap = (pid, i) => {
@@ -2101,13 +2169,13 @@ export default function App() {
         background:tab==="today" ? `radial-gradient(120% 340px at 50% -60px, ${accent}26, transparent 70%), ${bg}` : bg }}>
 
         {tab==="today" && <>
-          <TodayHeader title={title} accent={accent} pct={pct} eyebrow={`${today}${day.type==="lift"?"":" · flex"}`} override={dayOverride} scheduledLabel={scheduledLabel}
+          <TodayHeader title={title} titleColors={titleColors} buildParts={buildParts} onToggleBuild={toggleBuild} accent={accent} pct={pct} eyebrow={`${today}${day.type==="lift"?"":" · flex"}`} override={dayOverride} scheduledLabel={scheduledLabel}
             onSetOverride={setDayOverride} theme={theme} onTheme={()=>setTheme(t=>t==="midnight"?"black":"midnight")}/>
           {!pulseDismissed && coachPulse && <div style={{ marginTop:"16px" }}><CoachPulseBrief pulse={coachPulse} onDismiss={dismissPulse}/></div>}
 
           {liftData && <>
             <SectionHead title="Lift" aside={`${liftData.exercises.length} slots${addons.length?` + ${addons.length} add-on${addons.length>1?"s":""}`:""}`}/>
-            <ScienceCue category={liftData.categories[getDaySeed("cue") % liftData.categories.length]} color={accent}/>
+            <ScienceCue category={liftData.categories[getDaySeed("cue") % liftData.categories.length].replace("core_acc","core")} color={accent}/>
             <div style={{ display:"flex", flexDirection:"column", gap:"8px" }}>
               {liftData.exercises.map((ex,i)=>{
                 const color = SLOT_COLOR[ex.cat] || accent;
