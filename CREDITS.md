@@ -41,3 +41,21 @@ From [free-exercise-db](https://github.com/yuhonas/free-exercise-db), public dom
 
 ## Routines
 Exercise picks and several sets/reps are drawn from [@aestheticguyofficial](https://www.instagram.com/aestheticguyofficial/)'s videos. No video or artwork from that account is copied into this app.
+
+## HIIT and cardio clips
+From [Pexels](https://www.pexels.com), used under the [Pexels License](https://www.pexels.com/license/) (free to use, attribution not required). Changes: trimmed, cropped, resized, audio removed; `stair-jumps` brightened.
+
+- `public/vid/px-jumping-jacks.mp4`: https://www.pexels.com/video/5025960/
+- `public/vid/px-high-knees.mp4`: https://www.pexels.com/video/5025964/
+- `public/vid/px-squat-jumps.mp4`: https://www.pexels.com/video/5025962/
+- `public/vid/px-stair-jumps.mp4`: https://www.pexels.com/video/6389046/
+- `public/vid/px-jump-rope.mp4`: https://www.pexels.com/video/4159115/
+- `public/vid/px-jump-lunges.mp4`: https://www.pexels.com/video/8233635/
+- `public/vid/px-speed-squats.mp4`: https://www.pexels.com/video/6525519/
+- `public/vid/px-reverse-lunges.mp4`: https://www.pexels.com/video/8456719/
+- `public/vid/px-lateral-lunges.mp4`: https://www.pexels.com/video/6525512/
+- `public/vid/px-fast-feet.mp4`: https://www.pexels.com/video/6114284/
+- `public/vid/px-kettlebell-swings.mp4`: https://www.pexels.com/video/3196428/
+- `public/vid/px-bicycle-crunches.mp4`: https://www.pexels.com/video/6525494/
+- `public/vid/px-russian-twists.mp4`: https://www.pexels.com/video/10315283/
+- `public/vid/px-banded-bridge.mp4`: https://www.pexels.com/video/6525487/

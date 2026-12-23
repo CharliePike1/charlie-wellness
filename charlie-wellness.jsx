@@ -4,7 +4,7 @@ import { exVideo } from "./exercise-videos.js";
 import { PRO_EXERCISES, ROUTINES, FULL_BODY } from "./routines.js";
 import { hasFigure, figureSVG, figureCue } from "./exercise-figures.js";
 
-const hasDemo = name => !!exPhotos(name) || hasFigure(name);
+const hasDemo = name => !!exPhotos(name) || hasFigure(name) || !!exVideo(name);
 const useSvgId = () => useId().replace(/[^a-zA-Z0-9]/g, "");
 
 const speakEx = (name, note = "") => {
@@ -659,11 +659,13 @@ function DemoFrames({ name, color, animate=true, bare=false }) {
   if (media) return <div style={{ ...box, background:"#000" }}><MediaView media={media} label={`${name} demo`}/>{!bare && chip("YOUR CLIP")}</div>;
   const vid = animate && !bare ? exVideo(name) : null;
   if (vid) return (
-    <div style={{ ...box, background:"#000" }}>
+    <div style={{ ...box, background:"#000", ...(vid.aspect ? { aspectRatio:vid.aspect, maxHeight:"48vh" } : null) }}>
       <video key={vid.src} src={vid.src} poster={vid.poster} autoPlay muted loop playsInline preload="metadata" aria-label={`${name} demo video`}
         ref={el => { if (el) { el.muted = true; el.play?.().catch(()=>{}); } }} style={{ position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"contain" }}/>
     </div>
   );
+  const still = !animate || bare ? exVideo(name) : null;
+  if (still?.stock) return <div style={{ ...box, background:"#000" }}><img src={still.poster} alt={`${name} demo`} loading="lazy" style={{ position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover" }}/></div>;
   if (svg) {
     const cue = figureCue(name);
     return (
@@ -693,17 +695,19 @@ function DemoThumb({ name, color, size=40, fallback=false }) {
   const openDemo = useContext(DemoContext);
   const media = useDemoMedia(name);
   const srcs = exPhotos(name);
+  const clip = exVideo(name);
+  const thumb = clip?.stock ? clip.poster : srcs?.[1];
   const uid = useSvgId();
-  const svg = useMemo(() => (!srcs && hasFigure(name) ? figureSVG(name, { color, frame: "b", crop: true, uid }) : null), [name, color, uid]);
+  const svg = useMemo(() => (!thumb && hasFigure(name) ? figureSVG(name, { color, frame: "b", crop: true, uid }) : null), [name, color, uid, thumb]);
   const frameStyle = { width:size, height:size, flexShrink:0, padding:0, borderRadius:size>44?"12px":"8px", overflow:"hidden", border:`1px solid ${color}66`, position:"relative",
-    background:srcs||media?"#000":`radial-gradient(ellipse at 50% 60%, ${color}26, #000 75%)`, boxShadow:`0 0 14px -6px ${color}` };
-  if (!srcs && !svg && !media) return fallback
+    background:thumb||media?"#000":`radial-gradient(ellipse at 50% 60%, ${color}26, #000 75%)`, boxShadow:`0 0 14px -6px ${color}` };
+  if (!thumb && !svg && !media) return fallback
     ? <div style={{ ...frameStyle, display:"grid", placeItems:"center" }} aria-hidden="true"><span style={cond({ fontSize:"22px", color:color+"99" })}>{name.slice(0,1)}</span></div>
     : null;
   return (
     <button onClick={e=>{e.stopPropagation();openDemo(name,color);}} onPointerDown={e=>e.stopPropagation()} aria-label={`Show ${name} demo`} style={{ ...frameStyle, cursor:"pointer" }}>
       {media ? <MediaView media={media} label=""/>
-        : srcs ? <img src={srcs[1]} alt="" loading="lazy" style={{ width:"100%", height:"100%", objectFit:"cover", display:"block" }}/>
+        : thumb ? <img src={thumb} alt="" loading="lazy" style={{ width:"100%", height:"100%", objectFit:"cover", display:"block" }}/>
         : <div style={{ width:"100%", height:"100%" }} dangerouslySetInnerHTML={{ __html: svg }}/>}
     </button>
   );

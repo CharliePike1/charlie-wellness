@@ -139,3 +139,5 @@ Commit source changes to `main` as well. Vercel was used originally, but deploym
 - Are any of the exercise cues or programming notes wrong or unsafe? Charlie has a past AC-joint shoulder issue, which is why there is a daily shoulder rehab section.
 - What is the safest way to add offline support and real icons without breaking how the GitHub Pages subpath works?
 - Where should the code be split first to make future changes less risky?
+
+- Real footage for 13 of 18 HIIT moves (plus Banded Bridge and Lateral Lunge) from Pexels: `public/vid/px-*`, mapped in `exercise-videos.js`. Still drawn: Side Skaters, Low-Impact Skater Steps, Butt Kicks, Squat to Calf Raise, Glute Bridge Marches.
