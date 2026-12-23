@@ -2256,7 +2256,7 @@ const DAY_NAMES = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","
 const WEEK_BASE = {
   A:{ label:"Arms / Chest", short:"ARMS", color:C.yellow },
   B:{ label:"Legs / Back", short:"LEGS", color:C.teal },
-  yoga:{ label:"Yoga Flow", short:"YOGA", color:C.purple },
+  yoga:{ label:"Yoga + Core", short:"YOGA", color:C.purple },
   rest:{ label:"Open day (you choose)", short:"OPEN", color:"#8a9094" },
   full:{ label:"Best full body (rotates)", short:"FULL", color:C.orange },
 };
@@ -2424,12 +2424,12 @@ export default function App() {
 
   const yogaDay = day.type==="flex" && (!day.isWeekend || dayOverride==="flex");
   const scheduledItems = dayRoutine ? slotsFor(dayRoutine) : liftExercises ? liftExercises.map(e=>({ name:e.name, sets:e.sets }))
-    : yogaDay ? routines.find(r=>r.id==="yoga").slots.map(s=>({ name:s.home, sets:s.sets })) : [];
+    : yogaDay ? ["yoga","flex-core"].flatMap(id=>routines.find(r=>r.id===id).slots).map(s=>({ name:s.home, sets:s.sets })) : [];
   const derived = uniqByName([...scheduledItems, ...addons.map(name=>({ name, sets:findEx(name)?.sets }))]).filter(it=>findEx(it.name));
   const items = plan ? plan.items.filter(it=>findEx(it.name)) : derived;
 
   const baseAccent = dayRoutine ? dayRoutine.color : day.split==="custom" ? BODY_COLOR[day.parts[0]] : day.type==="lift" ? (day.split==="A"?C.yellow:C.teal) : yogaDay ? C.purple : C.orange;
-  const baseTitle = dayRoutine ? dayRoutine.title : day.split==="custom" ? day.parts : day.type==="lift" ? (day.split==="A"?["Arms","Chest"]:["Legs","Back"]) : yogaDay ? ["Yoga Flow"] : ["Your Call"];
+  const baseTitle = dayRoutine ? dayRoutine.title : day.split==="custom" ? day.parts : day.type==="lift" ? (day.split==="A"?["Arms","Chest"]:["Legs","Back"]) : yogaDay ? ["Yoga","Core"] : ["Your Call"];
   const accent = plan?.color || baseAccent;
   const title = plan?.title || baseTitle;
   const titleColors = !plan && day.split==="custom" ? day.parts.map(p=>BODY_COLOR[p]) : null;
