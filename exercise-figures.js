@@ -379,6 +379,10 @@ const FIGS = {
     a: { th: 18, sn: 96, ft: 10, fth: 42, fsn: 108, fft: 0 }, b: { th: 42, sn: 108, ft: 0, fth: 18, fsn: 96, fft: 10 }, anchor: "center", dur: 0.5,
     props: [{ k: "label", text: "STAY LOW · QUICK FEET", at: fixed("head", 0, -22), mid: 1 }],
   },
+  smallJumps: {
+    a: { t: -82, th: 70, sn: 104, ft: 0, ua: 104, fa: 60 }, b: { t: -90, th: 92, sn: 92, ft: 55, ua: 84, fa: 20, lift: 18 }, anchor: "center", dur: 0.8,
+    props: [{ k: "label", text: "LOW HOPS · LAND SOFT", at: fixed("head", 0, -22), mid: 1 }],
+  },
   buttKicks: {
     a: { th: 96, sn: -116, ft: -70, fth: 90, fsn: 90, fft: 20, ua: 110, fa: 40, fua: 60, ffa: -30 },
     b: { th: 90, sn: 90, ft: 20, fth: 96, fsn: -116, fft: -70, ua: 60, fa: -30, fua: 110, ffa: 40 }, anchor: "center", dur: 0.9,
@@ -424,7 +428,7 @@ const ALIAS = {
   "March in Place (weighted)": "marchWeighted", "Step Touch Cardio": "stepTouch", "Stair Jumps": "stairJump", "Stair Jumps (intervals)": "stairJump",
   "Shadow Boxing": "shadowBox", "Jumping Jacks": "jumpingJack", "High Knees": "highKnees", "Side Skaters": "skater",
   "Low-Impact Skater Steps": "skaterStep", "Butt Kicks": "buttKicks", "Squat to Calf Raise": "squatCalfRaise",
-  "Speed Lateral Lunges": "speedLateralLunge", "Fast Feet": "fastFeet", "Glute Bridge Marches": "bridgeMarch",
+  "Speed Lateral Lunges": "speedLateralLunge", "Small Jumps": "smallJumps", "Assisted Hang": "deadHang", "Low-Impact Freestyle": "walk", "Extended HIIT Snack": "jumpingJack", "Fast Feet": "fastFeet", "Glute Bridge Marches": "bridgeMarch",
 };
 
 const built = {};

@@ -1,0 +1,46 @@
+// Demo videos from wger.de, licensed CC BY-SA 4.0 (see CREDITS.md). Stored in public/vid/<slug>.mp4 + .jpg poster.
+const EX_VIDEOS = {
+  "Band Chest Fly": "Seated_Cable_chest_fly",
+  "Band Low-to-High Fly": "Low_Pulley_Cable_Fly",
+  "Band Overhead Tricep Ext": "Overhead_Cable_Tricep_Extension",
+  "Band Tricep Kickback": "Cable_Tricep_Kickback",
+  "Barbell Back Squat": "Squats",
+  "Bench Press": "Bench_Press",
+  "Bulgarian Split Squat": "Bulgarian_Squat_with_Dumbbells",
+  "DB Curl": "Biceps_Curls_With_Dumbbell",
+  "DB Flat Press": "Benchpress_Dumbbells",
+  "DB Lateral Raise": "Lateral_Raises",
+  "DB Shoulder Press": "Shoulder_Press__Dumbbells",
+  "DB Skull Crusher (floor)": "Skullcrusher_Dumbbells",
+  "DB Slow Romanian Deadlift": "Romanian_Deadlift",
+  "EZ-Bar Preacher Curl": "Preacher_Curls",
+  "Face Pull (band)": "Facepull",
+  "Flat Machine Chest Press": "Flat_Machine_Press",
+  "Hack Squat": "Hack_Squats",
+  "Hammer Curl": "Hammer_Curls",
+  "Hamstring Curl (band)": "Leg_Curls__laying",
+  "Hip Thrust (DB)": "Hip_Thrust",
+  "Incline DB Press (30\u00b0)": "Incline_Bench_Press___Dumbbell",
+  "Lat Pulldown": "Lat_Pull_Down__Straight_Back",
+  "Overhead Cable Extension": "Overhead_Cable_Tricep_Extension",
+  "Overhead DB Tricep Ext": "Dumbbell_Triceps_Extension",
+  "Pull Ups": "Pull_ups",
+  "Romanian Deadlift": "Romanian_Deadlift",
+  "Seated Leg Curl": "Leg_Curls__sitting",
+  "Seated Row (band/door)": "Seated_Cable_Row",
+  "Single-Arm DB Row": "Bent_Over_Dumbbell_Rows__Single_Arm",
+  "Standing Band Leg Curl": "Leg_Curls__standing",
+  "Standing Calf Raise (machine)": "Standing_Calf_Raises",
+  "Standing Overhead Press": "Overhead_Press",
+  "Tricep Pushdown (band)": "Tricep_Rope_Pushdowns",
+  "Weighted Lunges": "Dumbbell_Lunges_Standing",
+  "Weighted Pull-Up": "Pull_ups",
+};
+const AUTHORS = {"Bench_Press": "Goulart", "Benchpress_Dumbbells": "Goulart", "Bent_Over_Dumbbell_Rows__Single_Arm": "Goulart", "Biceps_Curls_With_Dumbbell": "Goulart", "Bulgarian_Squat_with_Dumbbells": "Goulart", "Cable_Tricep_Kickback": "Goulart", "Dumbbell_Lunges_Standing": "Goulart", "Dumbbell_Triceps_Extension": "Goulart", "Facepull": "Goulart", "Flat_Machine_Press": "Goulart", "Hack_Squats": "Goulart", "Hammer_Curls": "Goulart", "Hip_Thrust": "Goulart", "Incline_Bench_Press___Dumbbell": "Goulart", "Lat_Pull_Down__Straight_Back": "Goulart", "Lateral_Raises": "Goulart", "Leg_Curls__laying": "Goulart", "Leg_Curls__sitting": "Goulart", "Leg_Curls__standing": "Goulart", "Low_Pulley_Cable_Fly": "Goulart", "Overhead_Cable_Tricep_Extension": "Goulart", "Overhead_Press": "Goulart", "Preacher_Curls": "Goulart", "Pull_ups": "Goulart", "Romanian_Deadlift": "Goulart", "Seated_Cable_Row": "Goulart", "Seated_Cable_chest_fly": "Goulart", "Shoulder_Press__Dumbbells": "Goulart", "Skullcrusher_Dumbbells": "Goulart", "Squats": "Goulart", "Standing_Calf_Raises": "Goulart", "Tricep_Rope_Pushdowns": "Goulart"};
+
+export const exVideo = name => {
+  const slug = EX_VIDEOS[name];
+  if (!slug) return null;
+  const base = `${import.meta.env.BASE_URL}vid/${slug}`;
+  return { src:`${base}.mp4`, poster:`${base}.jpg`, credit:`Video: ${AUTHORS[slug]} · wger.de · CC BY-SA 4.0` };
+};

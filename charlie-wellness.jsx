@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useMemo, createContext, useContext, useId } from "react";
 import { exPhotos } from "./exercise-images.js";
+import { exVideo } from "./exercise-videos.js";
+import { PRO_EXERCISES, ROUTINES, FULL_BODY } from "./routines.js";
 import { hasFigure, figureSVG, figureCue } from "./exercise-figures.js";
 
 const hasDemo = name => !!exPhotos(name) || hasFigure(name);
@@ -655,6 +657,13 @@ function DemoFrames({ name, color, animate=true, bare=false }) {
     : { position:"relative", width:"100%", maxWidth:"100%", aspectRatio:"3 / 2", borderRadius:"12px", overflow:"hidden", border:`1px solid ${color}55`, flexShrink:0 };
   const chip = (text, extra={}) => <span style={{ ...mono({ fontSize:"8px", letterSpacing:"0.12em", fontWeight:700 }), position:"absolute", left:"10px", top:"8px", padding:"3px 8px", borderRadius:"10px", background:"rgba(0,0,0,0.6)", color, border:`1px solid ${color}44`, ...extra }}>{text}</span>;
   if (media) return <div style={{ ...box, background:"#000" }}><MediaView media={media} label={`${name} demo`}/>{!bare && chip("YOUR CLIP")}</div>;
+  const vid = animate && !bare ? exVideo(name) : null;
+  if (vid) return (
+    <div style={{ ...box, background:"#000" }}>
+      <video key={vid.src} src={vid.src} poster={vid.poster} autoPlay muted loop playsInline preload="metadata" aria-label={`${name} demo video`}
+        ref={el => { if (el) { el.muted = true; el.play?.().catch(()=>{}); } }} style={{ position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"contain" }}/>
+    </div>
+  );
   if (svg) {
     const cue = figureCue(name);
     return (
@@ -704,7 +713,8 @@ function DemoViewer({ name, color, onClose }) {
   const app = useContext(AppCtx);
   const ex = app.findEx(name) || { name };
   const [confirmDel, setConfirmDel] = useState(false);
-  const [lbs, setLbs] = useState("");
+  const [w, setW] = useState("");
+  const [r, setR] = useState("");
   const [clipErr, setClipErr] = useState("");
   const clipRef = useRef(null);
   useEffect(() => {
@@ -713,17 +723,24 @@ function DemoViewer({ name, color, onClose }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const inToday = app.inToday(name), pr = app.prWeights[name], own = !!app.overrides[name];
+  const vid = !own && !ex.media ? exVideo(name) : null;
+  const today = todaySets(app.log, name), last = lastSession(app.log, name);
   const pickClip = async e => {
     const f = e.target.files?.[0]; e.target.value = "";
     if (!f) return;
     if (f.size > 80*1024*1024) { setClipErr("That clip is too big to store. Trim it to a few seconds."); return; }
     try { setClipErr(""); await app.setOwnClip(name, f); } catch { setClipErr("Couldn't save that clip on this phone. Try a shorter one."); }
   };
-  const savePR = e => { e.preventDefault(); const v = parseFloat(lbs); if (v > 0) { app.setPR(name, Math.round(v*10)/10); setLbs(""); } };
+  const logSet = e => {
+    e.preventDefault();
+    const weight = parseFloat(w)||0, reps = parseInt(r,10)||0;
+    if (weight>0 || reps>0) app.addSet(name, weight, reps);
+  };
   const fact = t => <span key={t} style={{ ...mono({ fontSize:"10px", letterSpacing:"0.08em" }), padding:"6px 9px", borderRadius:"20px", border:`1px solid ${color}44`, color, background:color+"12" }}>{t}</span>;
+  const num = { ...searchStyle, padding:"12px", textAlign:"center" };
   return (
-    <div onClick={onClose} style={{ position:"fixed", inset:0, zIndex:10000, background:"rgba(0,0,0,0.88)", backdropFilter:"blur(10px)", WebkitBackdropFilter:"blur(10px)", display:"flex", alignItems:"center", justifyContent:"center", padding:"calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 20px)", animation:"fadeIn 0.2s ease" }}>
-      <div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" aria-label={ex.name} style={{ width:"100%", maxWidth:"440px", maxHeight:"100%", overflowY:"auto", background:UI.surface, backgroundImage:`linear-gradient(170deg, ${color}1f, transparent 40%)`, border:`1px solid ${color}55`, borderRadius:"20px", padding:"18px", boxShadow:`0 20px 60px #000, 0 0 40px ${color}2e`, display:"flex", flexDirection:"column", gap:"12px" }}>
+    <div onClick={onClose} style={{ position:"fixed", inset:0, zIndex:10000, background:"rgba(0,0,0,0.88)", backdropFilter:"blur(10px)", WebkitBackdropFilter:"blur(10px)", display:"flex", alignItems:"center", justifyContent:"center", padding:"calc(env(safe-area-inset-top) + 16px) 14px calc(env(safe-area-inset-bottom) + 16px)", animation:"fadeIn 0.2s ease" }}>
+      <div onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" aria-label={ex.name} style={{ width:"100%", maxWidth:"440px", maxHeight:"100%", overflowY:"auto", background:UI.surface, backgroundImage:`linear-gradient(170deg, ${color}1f, transparent 40%)`, border:`1px solid ${color}55`, borderRadius:"22px", padding:"16px", boxShadow:`0 20px 60px #000, 0 0 40px ${color}2e`, display:"flex", flexDirection:"column", gap:"12px" }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:"12px" }}>
           <div style={{ minWidth:0 }}>
             <p style={mono({ fontSize:"9px", letterSpacing:"0.2em", color, marginBottom:"4px", textTransform:"uppercase" })}>{ex.source || "How to"}</p>
@@ -731,18 +748,36 @@ function DemoViewer({ name, color, onClose }) {
           </div>
           <IconBtn onClick={onClose} label="Close"><XIcon/></IconBtn>
         </div>
-        <DemoFrames name={name} color={color}/>
+        <div>
+          <DemoFrames name={name} color={color}/>
+          {vid && <p style={mono({ fontSize:"8.5px", color:UI.ink3, marginTop:"5px" })}>{vid.credit}</p>}
+        </div>
         <div style={{ display:"flex", flexWrap:"wrap", gap:"6px" }}>{[ex.sets, ...(ex.body||[]), ex.equip].filter(Boolean).map(fact)}{pr ? fact(`BEST ${pr} LB`) : null}</div>
         {ex.note && <p style={body({ fontSize:"14.5px", color:UI.ink2, lineHeight:1.6 })}>{ex.note}</p>}
+
+        <div style={{ padding:"12px", borderRadius:"16px", border:`1px solid ${color}44`, background:UI.surface2 }}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:"8px", marginBottom:"8px" }}>
+            <Tag color={color}>Log a set</Tag>
+            {last && <span style={mono({ fontSize:"10px", color:UI.ink3, textAlign:"right" })}>Last time {summarize(last)}</span>}
+          </div>
+          <form onSubmit={logSet} style={{ display:"grid", gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr) auto", gap:"8px" }}>
+            <input aria-label="Weight in pounds" inputMode="decimal" value={w} onChange={e=>setW(e.target.value.replace(/[^0-9.]/g,""))} placeholder="lb" style={num}/>
+            <input aria-label="Reps" inputMode="numeric" value={r} onChange={e=>setR(e.target.value.replace(/[^0-9]/g,""))} placeholder="reps" style={num}/>
+            <button type="submit" style={{ ...btnStyle("solid", color), width:"auto", padding:"12px 18px", color:inkOn(color) }}>SAVE</button>
+          </form>
+          {today.length>0 && <div style={{ display:"flex", flexWrap:"wrap", gap:"6px", alignItems:"center", marginTop:"10px" }}>
+            {today.map((s,i)=><span key={i} style={mono({ fontSize:"11px", color:UI.ink, padding:"5px 9px", borderRadius:"10px", background:color+"22" })}>{i+1}. {setText(s)}</span>)}
+            <button onClick={()=>app.removeLastSet(name)} style={{ ...mono({ fontSize:"10px", color:UI.ink3 }), background:"transparent", border:"none", cursor:"pointer", textDecoration:"underline" }}>undo last</button>
+          </div>}
+        </div>
+
         {inToday
           ? <div style={{ ...btnStyle("line"), cursor:"default", color }}>✓ IN TODAY'S WORKOUT</div>
-          : <button onClick={()=>app.addToToday(name)} style={btnStyle("solid", color)}>+ ADD TO TODAY</button>}
-        <button onClick={()=>speakEx(ex.name, ex.note)} style={btnStyle("line")}>🔊 HEAR CUES</button>
-        <form onSubmit={savePR} style={{ display:"grid", gridTemplateColumns:"1fr auto", gap:"8px" }}>
-          <label htmlFor="pr-input" style={{ position:"absolute", width:1, height:1, overflow:"hidden", clip:"rect(0 0 0 0)" }}>Best weight in pounds</label>
-          <input id="pr-input" inputMode="decimal" value={lbs} onChange={e=>setLbs(e.target.value.replace(/[^0-9.]/g,""))} placeholder={pr ? `Best: ${pr} lb · new best?` : "Log your best weight (lb)"} style={{ ...searchStyle, padding:"12px" }}/>
-          <button type="submit" disabled={!(parseFloat(lbs)>0)} style={{ ...btnStyle("line"), width:"auto", padding:"12px 16px", opacity:parseFloat(lbs)>0?1:0.5 }}>SAVE</button>
-        </form>
+          : <button onClick={()=>app.addToToday(name)} style={{ ...btnStyle("solid", color), color:inkOn(color) }}>+ ADD TO TODAY</button>}
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"8px" }}>
+          <button onClick={()=>speakEx(ex.name, ex.note)} style={btnStyle("line")}>🔊 CUES</button>
+          <a href={`https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name+" proper form")}`} target="_blank" rel="noopener noreferrer" style={{ ...btnStyle("line"), textDecoration:"none" }}>▶ YOUTUBE</a>
+        </div>
         <input ref={clipRef} type="file" accept="image/*,video/*" onChange={pickClip} hidden/>
         {own
           ? <button onClick={()=>app.clearOwnClip(name)} style={btnStyle("ghost", UI.ink2)}>REMOVE MY CLIP</button>
@@ -857,91 +892,6 @@ function ActiveMode({ config, exercises, onClose }) {
         {t.done?<button onClick={t.reset} style={bigBtn(C.muted,false)}>RESET</button>:<button onClick={()=>t.setRunning(r=>!r)} style={bigBtn(config.color,t.running)}>{t.running?"PAUSE":"START"}</button>}
       </div>
       <p style={body({ fontSize:"13px", color:"#555", fontStyle:"italic", marginTop:"28px", textAlign:"center", zIndex:1 })}>{config.note}</p>
-    </div>
-  );
-}
-
-function LiftWorkoutMode({ data, checked, setChecked, onClose, onComplete }) {
-  const [idx,setIdx] = useState(()=>{ const f=data.exercises.findIndex((_,i)=>!checked[i]); return f===-1?0:f; });
-  const [restActive,setRestActive] = useState(false);
-  const [supersetMode,setSupersetMode] = useState(false);
-  const restTimer = useTimer(60);
-  const ex = data.exercises[idx];
-  const guidedMedia = useDemoMedia(ex.name);
-  const supersetPartnerIdx = idx+1 < data.exercises.length ? idx+1 : null;
-  const nextEx = supersetPartnerIdx !== null ? data.exercises[supersetPartnerIdx] : null;
-  const doneCount = data.exercises.filter((_,i)=>checked[i]).length;
-  const allDone = doneCount===data.exercises.length;
-  const markAndNext = ()=>{
-    if(supersetMode && supersetPartnerIdx !== null){
-      setChecked(c=>({...c,[idx]:true,[supersetPartnerIdx]:true}));
-      const next=data.exercises.findIndex((_,i)=>i>supersetPartnerIdx&&!checked[i]);
-      if(next!==-1){restTimer.reset();setRestActive(true);setTimeout(()=>{setIdx(next);setRestActive(false);},100);}
-    } else {
-      setChecked(c=>({...c,[idx]:true}));
-      const next=data.exercises.findIndex((_,i)=>i>idx&&!checked[i]);
-      if(next!==-1){restTimer.reset();setRestActive(true);setTimeout(()=>{setIdx(next);setRestActive(false);},100);}
-    }
-  };
-  return (
-    <div style={{ position:"fixed", inset:0, zIndex:998, background:C.bg, display:"flex", flexDirection:"column", maxWidth:"480px", margin:"0 auto" }}>
-      <div style={{ position:"absolute", inset:0, pointerEvents:"none", background:`radial-gradient(ellipse at 50% 25%,${data.color}12 0%,transparent 55%)` }}/>
-      <div style={{ padding:"calc(env(safe-area-inset-top) + 20px) 20px 16px", display:"flex", justifyContent:"space-between", alignItems:"center", zIndex:1 }}>
-        <button onClick={onClose} style={{ ...mono({ fontSize:"11px", letterSpacing:"0.1em" }), background:"transparent", border:`1px solid ${C.muted}`, color:C.soft, borderRadius:"8px", padding:"7px 16px", cursor:"pointer" }}>← BACK</button>
-        <div style={{ display:"flex", gap:"6px" }}>
-          {data.exercises.map((_,i)=><div key={i} style={{ width:"6px", height:"6px", borderRadius:"50%", background:checked[i]?data.color:(i===idx||(supersetMode&&i===supersetPartnerIdx))?data.color+"66":C.muted, transition:"all 0.3s", boxShadow:(i===idx||(supersetMode&&i===supersetPartnerIdx))?`0 0 6px ${data.color}`:"none" }}/>)}
-        </div>
-        <button onClick={()=>setSupersetMode(m=>!m)} style={{ ...mono({ fontSize:"9px", letterSpacing:"0.08em" }), background:supersetMode?data.color+"22":"transparent", border:`1px solid ${supersetMode?data.color:C.muted}`, color:supersetMode?data.color:C.soft, borderRadius:"6px", padding:"5px 10px", cursor:"pointer" }}>{supersetMode?"SUPER ON":"SUPERSET"}</button>
-      </div>
-      {allDone?(
-        <div style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", zIndex:1, padding:"28px" }}>
-          <div style={cond({ fontSize:"72px", color:data.color, textShadow:`0 0 60px ${data.color}88`, lineHeight:1, marginBottom:"16px" })}>DONE</div>
-          <p style={body({ fontSize:"16px", color:"#777", textAlign:"center" })}>Session complete.</p>
-          <button onClick={()=>{ onComplete&&onComplete(); onClose(); }} style={{ ...bigBtn(data.color,false), marginTop:"40px" }}>FINISH</button>
-        </div>
-      ):restActive?(
-        <div style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", zIndex:1 }}>
-          <p style={mono({ fontSize:"11px", color:C.soft, letterSpacing:"0.2em", marginBottom:"16px" })}>REST</p>
-          <div style={cond({ fontSize:"96px", color:restTimer.timeLeft<=10?C.red:C.muted, lineHeight:1, transition:"color 0.3s" })}>{restTimer.fmt}</div>
-          <div style={{ display:"flex", gap:"12px", marginTop:"32px" }}>
-            <button onClick={()=>setRestActive(false)} style={smallBtn(C.muted,false)}>SKIP</button>
-            <button onClick={()=>restTimer.setRunning(r=>!r)} style={smallBtn(data.color,restTimer.running)}>{restTimer.running?"PAUSE":"START"}</button>
-          </div>
-        </div>
-      ):(
-        <div style={{ flex:1, minHeight:0, display:"flex", flexDirection:"column", padding:"0 28px calc(env(safe-area-inset-bottom) + 20px)", zIndex:1 }}>
-          {supersetMode && nextEx ? (
-            <div style={{ flex:1, display:"flex", flexDirection:"column", justifyContent:"center", gap:"12px" }}>
-              {[{e:ex,label:"A — PRIMARY"},{e:nextEx,label:"B — SUPERSET"}].map(({e,label})=>(
-                <div key={label} style={{ background:`${data.color}0a`, border:`1px solid ${data.color}22`, borderRadius:"12px", padding:"16px" }}>
-                  <p style={mono({ fontSize:"9px", color:data.color, letterSpacing:"0.2em", marginBottom:"6px" })}>{label}</p>
-                  <h2 style={cond({ fontSize:"26px", color:data.color, lineHeight:1.1, marginBottom:"6px" })}>{e.name}</h2>
-                  <span style={{ ...mono({ fontSize:"11px", color:C.text }), background:`${data.color}14`, border:`1px solid ${data.color}22`, borderRadius:"6px", padding:"4px 10px", display:"inline-block", marginBottom:"6px" }}>{e.sets}</span>
-                  <p style={body({ fontSize:"13px", color:"#777", fontStyle:"italic", marginTop:"4px" })}>{e.note}</p>
-                  <button onClick={()=>speakEx(e.name,e.note)} style={{ ...mono({ fontSize:"10px" }), marginTop:"8px", padding:"5px 12px", borderRadius:"6px", border:`1px solid ${data.color}22`, background:"transparent", color:data.color+"66", cursor:"pointer" }}>🔊</button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div style={{ flex:1, minHeight:0, overflowY:"auto", display:"flex", flexDirection:"column" }}>
-             <div style={{ margin:"auto 0" }}>
-              <p style={mono({ fontSize:"10px", color:data.color, letterSpacing:"0.25em", marginBottom:"12px" })}>EXERCISE {idx+1} OF {data.exercises.length}</p>
-              <h1 style={cond({ fontSize:"42px", color:data.color, lineHeight:1.1, textShadow:`0 0 40px ${data.color}55`, marginBottom:"16px" })}>{ex.name}</h1>
-              <span style={{ ...mono({ fontSize:"13px", color:C.text }), background:`${data.color}18`, border:`1px solid ${data.color}33`, borderRadius:"8px", padding:"6px 14px", display:"inline-block", marginBottom:"16px" }}>{ex.sets}</span>
-              <p style={body({ fontSize:"15px", color:"#888", lineHeight:1.7, fontStyle:"italic" })}>{ex.note}</p>
-              <button onClick={()=>speakEx(ex.name,ex.note)} style={{ ...mono({ fontSize:"11px" }), marginTop:"10px", padding:"6px 16px", borderRadius:"8px", border:`1px solid ${data.color}28`, background:"transparent", color:data.color+"66", cursor:"pointer", display:"inline-flex", alignItems:"center", gap:"6px" }}>🔊 <span>HEAR CUES</span></button>
-              {(guidedMedia || hasDemo(ex.name))
-                ? <div style={{ margin:"16px 0 12px" }}><DemoFrames name={ex.name} color={data.color}/></div>
-                : <MuscleMap activeMuscles={ex.muscles||[]} color={data.color} pulse/>}
-             </div>
-            </div>
-          )}
-          <div style={{ display:"flex", gap:"10px", paddingTop:"12px", flexShrink:0 }}>
-            {idx>0&&<button onClick={()=>setIdx(i=>i-1)} style={{ ...smallBtn(C.muted,false), flex:1 }}>← PREV</button>}
-            <button onClick={markAndNext} style={{ ...bigBtn(data.color,false), flex:2, padding:"16px 0" }}>{supersetMode&&nextEx?"DONE BOTH ✓":checked[idx]?"NEXT →":"DONE ✓"}</button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -1399,6 +1349,12 @@ const MUSCLE_BODY = { chest:"Chest", shoulders:"Shoulders", biceps:"Arms", trice
 const POOL_BODY = { serratus:["Shoulders"], neck:["Neck"], tibialis:["Legs"], adductors:["Legs"], glutemed:["Glutes"], obliques:["Core"], forearms:["Grip"], wrists:["Grip"], shaolin:["Core"], fullbody:["Full body"], overall:["Mobility","Cardio"], back:["Back","Core"], legs:["Legs","Glutes"], core:["Core"], mobility:["Mobility"], functional:["Legs","Core"], mindbody:["Mobility"], cardio:["Cardio"] };
 const equipOf = n => /band/i.test(n) ? "Band" : /\bDB\b|Dumbbell|Farmer|Suitcase|Goblet/i.test(n) ? "Dumbbells" : /Kettlebell/i.test(n) ? "Kettlebell" : /Bench Press|Pull Ups|Bar Hang|Dead Hang|Hyperextension/i.test(n) ? "Gym" : "Bodyweight";
 
+const PRO_CAT = {
+  "DB Flat Press":"chest_press", "Flat Machine Chest Press":"chest_press", "Cable Lateral Raise":"shoulder", "DB Lateral Raise":"shoulder", "DB Shoulder Press":"shoulder",
+  "Weighted Pull-Up":"back_pull", "Lat Pulldown":"back_pull", "Band Lat Pulldown":"back_pull", "EZ-Bar Preacher Curl":"bicep", "Overhead Cable Extension":"tricep",
+  "Hack Squat":"squat", "Barbell Back Squat":"squat", "Seated Leg Curl":"hamstring_iso", "Kneeling Cable Crunch":"core_acc", "Band Kneeling Crunch":"core_acc",
+};
+
 const LIBRARY = (() => {
   const m = new Map();
   const add = (e, parts, source, extra) => {
@@ -1411,11 +1367,14 @@ const LIBRARY = (() => {
   for (const e of REHAB) add(e, ["Rehab","Shoulders"], "Shoulder rehab", { equip:equipOf(e.name) });
   for (const [prefix, group] of [["Extras", EXTRAS_POOLS], ["Bonus", BONUS_POOLS], ["Flex", FLEX_POOLS]])
     for (const p of Object.values(group)) for (const e of (p.exercises||[])) add(e, POOL_BODY[p.id]||["Full body"], `${prefix} · ${p.label}`, { equip:equipOf(e.name) });
+  for (const e of PRO_EXERCISES) add(e, e.body, "Best picks", { equip:e.equip, cat:PRO_CAT[e.name] });
+  for (const name of ["Farmer's Carry", "Farmer Carry (heavy)", "DB Farmer Carry", "Loaded Carries"]) if (m.has(name)) m.get(name).body = ["Core","Grip"];
   return [...m.values()];
 })();
 const LIB_INDEX = Object.fromEntries(LIBRARY.map(e=>[e.name, e]));
 
 const COLLECTIONS = [
+  { id:"pro", label:"BEST PICKS", color:C.orange, names:PRO_EXERCISES.map(e=>e.name) },
   { id:"lift-A", label:"ARMS / CHEST LIFTS", color:C.yellow, names:LIFTING_A.exercises.map(e=>e.name) },
   { id:"lift-B", label:"LEGS / BACK LIFTS", color:C.teal, names:LIFTING_B.exercises.map(e=>e.name) },
   { id:"rehab", label:"SHOULDER REHAB", color:C.purple, names:REHAB.map(e=>e.name) },
@@ -1533,9 +1492,9 @@ const btnStyle = (kind, color) => ({ display:"flex", alignItems:"center", justif
     : { background:UI.surface2, color:UI.ink, border:`1px solid ${UI.line}` }) });
 
 function SessionPicker({ override, onSet }) {
-  const opts = [[null,"AUTO",UI.ink2],["A","ARMS/CHEST",C.yellow],["B","LEGS/BACK",C.teal],["flex","FLEX",C.orange]];
+  const opts = [[null,"AUTO",UI.ink2],["A","ARMS/CHEST",C.yellow],["B","LEGS/BACK",C.teal],["flex","YOGA",C.purple]];
   return (
-    <div role="group" aria-label="Today's session" style={{ display:"flex", gap:"4px", marginTop:"14px", background:UI.surface, border:`1px solid ${UI.line}`, borderRadius:"12px", padding:"4px" }}>
+    <div role="group" aria-label="Today's session" style={{ display:"flex", gap:"4px", background:UI.surface, border:`1px solid ${UI.line}`, borderRadius:"12px", padding:"4px" }}>
       {opts.map(([k,l,c])=>{
         const on = override===k;
         return <button key={l} onClick={()=>onSet(k)} aria-pressed={on} style={{ flex:1, minWidth:0, padding:"9px 2px", borderRadius:"9px", border:"none", cursor:"pointer", whiteSpace:"nowrap", ...mono({ fontSize:"10px", letterSpacing:"0.08em", fontWeight:on?700:500 }), background:on?c+"22":"transparent", color:on?c:UI.ink3, boxShadow:on?`inset 0 0 0 1px ${c}66`:"none" }}>{l}</button>;
@@ -1547,7 +1506,7 @@ function SessionPicker({ override, onSet }) {
 function BuildDay({ active, onToggle }) {
   const sel = active || [];
   return (
-    <div style={{ marginTop:"12px" }}>
+    <div>
       <p style={mono({ fontSize:"9.5px", letterSpacing:"0.14em", color:UI.ink3, textTransform:"uppercase", marginBottom:"8px" })}>
         {sel.length ? `Your mix · ${sel.length*slotsPerPart(sel.length)} exercises · tap to add or remove` : "Or build your own · tap any body parts"}
       </p>
@@ -1568,7 +1527,7 @@ function BuildDay({ active, onToggle }) {
   );
 }
 
-function TodayHeader({ title, titleColors, accent, pct, eyebrow, override, scheduledLabel, onSetOverride, buildParts, onToggleBuild, theme, onTheme }) {
+function TodayHeader({ title, titleColors, accent, pct, eyebrow, theme, onTheme }) {
   const L = 2*Math.PI*31;
   const chars = title.join("/").length;
   const size = chars <= 10 ? "clamp(34px, 11.5vw, 52px)" : chars <= 16 ? "clamp(28px, 9vw, 42px)" : "clamp(24px, 7.4vw, 36px)";
@@ -1582,7 +1541,7 @@ function TodayHeader({ title, titleColors, accent, pct, eyebrow, override, sched
         <h1 style={cond({ fontSize:size, lineHeight:0.95, color:accent, letterSpacing:"0.005em" })}>
           {title.map((w,i)=>{
             const c = titleColors?.[i] || accent;
-            return <span key={w} style={{ display:"inline-block", whiteSpace:"nowrap" }}>
+            return <span key={w} style={{ display:"inline-block", whiteSpace:title.length===1?"normal":"nowrap" }}>
               <span style={{ color:c, textShadow:`0 0 30px ${c}88` }}>{w}</span>
               {i<title.length-1 && <span style={{ color:UI.ink3, fontWeight:600, padding:"0 3px", textShadow:"none" }}>/</span>}
             </span>;
@@ -1596,9 +1555,6 @@ function TodayHeader({ title, titleColors, accent, pct, eyebrow, override, sched
           <span style={{ position:"absolute", inset:0, display:"grid", placeItems:"center", ...cond({ fontSize:"22px", color:UI.ink }) }}>{pct}%</span>
         </div>
       </div>
-      <SessionPicker override={override} onSet={onSetOverride}/>
-      <BuildDay active={override==="custom" ? buildParts : null} onToggle={onToggleBuild}/>
-      {override!==null && <p style={mono({ fontSize:"9px", color:UI.ink3, letterSpacing:"0.12em", marginTop:"8px" })}>SCHEDULED TODAY: {scheduledLabel} · TAP AUTO TO SWITCH BACK</p>}
     </header>
   );
 }
@@ -1827,7 +1783,8 @@ function MomentumChart() {
         const d = new Date(mon); d.setDate(mon.getDate()+i);
         if (d > now) continue;
         const lift = readJSON(`${dayKeyOf(d)}-lift`, {}), addons = readJSON(`${dayKeyOf(d)}-addonChecked`, {}), daily = readJSON(`${dayKeyOf(d)}-daily`, {});
-        const lifted = Object.values(lift).some(s => s && Object.values(s).some(Boolean)) || Object.values(addons).some(Boolean);
+        const lifted = Object.values(lift).some(s => s && Object.values(s).some(Boolean)) || Object.values(addons).some(Boolean)
+          || Object.values(readJSON(`${dayKeyOf(d)}-planDone`, {})).some(Boolean);
         const busy = Object.values(daily).filter(Boolean).length >= 4;
         if (lifted || busy) sessions++;
       }
@@ -1848,16 +1805,19 @@ function MomentumChart() {
 }
 function WeekStats() {
   const s = useMemo(() => {
-    let lifts = 0, addons = 0; const rpe = [];
+    let lifts = 0, moves = 0; const rpe = [];
     for (const d of weekDays()) {
       const k = dayKeyOf(d);
-      if (Object.values(readJSON(`${k}-lift`, {})).some(x => x && Object.values(x).some(Boolean))) lifts++;
-      addons += Object.values(readJSON(`${k}-addonChecked`, {})).filter(Boolean).length;
+      const plan = readJSON(`${k}-planDone`, {}), older = readJSON(`${k}-lift`, {}), extra = readJSON(`${k}-addonChecked`, {});
+      const names = new Set([...Object.keys(plan).filter(n=>plan[n]), ...Object.keys(extra).filter(n=>extra[n])]);
+      const slots = Object.values(older).reduce((a,x)=>a+Object.values(x||{}).filter(Boolean).length, 0);
+      if (names.size || slots) lifts++;
+      moves += names.size + slots;
       const r = readJSON(`cw-rpe-${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`, null);
       if (r) rpe.push(r);
     }
     const avg = rpe.length ? rpe.reduce((a,b)=>a+b,0)/rpe.length : 0;
-    return { lifts, addons, effort: !avg ? "—" : avg <= 2.5 ? "EASY" : avg <= 4 ? "HARD" : "MAX" };
+    return { lifts, moves, effort: !avg ? "—" : avg <= 2.5 ? "EASY" : avg <= 4 ? "HARD" : "MAX" };
   }, []);
   const tile = (v, l, c) => (
     <div style={{ padding:"12px", borderRadius:"16px", backgroundColor:UI.surface, backgroundImage:`linear-gradient(160deg, ${c}24, transparent 70%)`, border:`1px solid ${c}44` }}>
@@ -1865,11 +1825,11 @@ function WeekStats() {
       <p style={mono({ fontSize:"9.5px", letterSpacing:"0.1em", color:UI.ink3, textTransform:"uppercase", marginTop:"4px", lineHeight:1.3 })}>{l}</p>
     </div>
   );
-  return <div style={{ display:"grid", gridTemplateColumns:"repeat(3, 1fr)", gap:"8px" }}>{tile(s.lifts, "lift days this week", C.teal)}{tile(s.addons, "add-ons done", C.yellow)}{tile(s.effort, "avg effort", C.orange)}</div>;
+  return <div style={{ display:"grid", gridTemplateColumns:"repeat(3, 1fr)", gap:"8px" }}>{tile(s.lifts, "training days this week", C.teal)}{tile(s.moves, "exercises done", C.yellow)}{tile(s.effort, "avg effort", C.orange)}</div>;
 }
 
 const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
-function BackupCard({ custom, overrides, prWeights, onRestore, toast }) {
+function BackupCard({ custom, overrides, prWeights, log, routines, onRestore, toast }) {
   const fileRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const exportBackup = async () => {
@@ -1878,7 +1838,7 @@ function BackupCard({ custom, overrides, prWeights, onRestore, toast }) {
       const ids = [...custom.map(e=>e.media?.id), ...Object.values(overrides).map(m=>m.id)].filter(Boolean);
       const media = {};
       for (const id of ids) { const b = await mediaDB.get(id); if (b) media[id] = await blobToDataURL(b); }
-      const data = JSON.stringify({ app:"charlies-wellness", version:1, saved:new Date().toISOString(), custom, overrides, prWeights, media });
+      const data = JSON.stringify({ app:"charlies-wellness", version:2, saved:new Date().toISOString(), custom, overrides, prWeights, log, routines, media });
       const fname = `wellness-backup-${new Date().toISOString().slice(0,10)}.json`;
       const file = new File([data], fname, { type:"application/json" });
       if (navigator.canShare && navigator.canShare({ files:[file] })) { await navigator.share({ files:[file], title:"Wellness backup" }); toast("Backup ready to save"); }
@@ -1936,6 +1896,359 @@ function Toast({ msg }) {
   return <div role="status" style={{ position:"fixed", left:"50%", bottom:"calc(env(safe-area-inset-bottom) + 92px)", transform:"translateX(-50%)", zIndex:11000, background:UI.ink, color:"#07080a", padding:"11px 16px", borderRadius:"30px", maxWidth:"calc(100% - 32px)", textAlign:"center", animation:"fadeIn .2s ease", ...body({ fontSize:"13px", fontWeight:600 }) }}>{msg}</div>;
 }
 
+// ── Workout plan: one editable list, routines, set logging, guided mode ──────
+const parseSets = s => { const m = /^\s*(\d+)\s*[×x]/.exec(s||""); return m ? +m[1] : 1; };
+const isoDay = (d=new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const uniqByName = list => { const seen = new Set(); return list.filter(i => !seen.has(i.name) && seen.add(i.name)); };
+const todaySets = (log, name) => (log[name]||[]).filter(x => x.d === isoDay());
+const lastSession = (log, name) => {
+  const before = (log[name]||[]).filter(x => x.d !== isoDay());
+  if (!before.length) return null;
+  const d = before[before.length-1].d;
+  return before.filter(x => x.d === d);
+};
+const summarize = sets => {
+  const top = sets.reduce((a,b) => (b.w||0) >= (a.w||0) ? b : a, sets[0]);
+  return top.w ? `${top.w} lb × ${sets.filter(s=>s.w===top.w).map(s=>s.r||"–").join(", ")}` : `${sets.map(s=>s.r).join(", ")} reps`;
+};
+const exTint = ex => (ex?.cat && SLOT_COLOR[ex.cat]) || exColor(ex);
+const exKind = ex => (ex?.cat && CAT_LABEL[ex.cat]) || ex?.body?.[0] || "Move";
+
+const MUSCLE_ORDER = ["Chest","Back","Shoulders","Arms","Legs","Glutes","Core"];
+const coverageOf = (list, findEx) => {
+  const out = {};
+  for (const it of list) {
+    const ex = findEx(it.name); if (!ex) continue;
+    const n = it.n || parseSets(it.sets || ex.sets);
+    (ex.body||[]).forEach((p,i) => { if (MUSCLE_ORDER.includes(p)) out[p] = (out[p]||0) + (i===0 ? n : n/2); });
+  }
+  return out;
+};
+
+function CoverageColumns({ cov }) {
+  const max = Math.max(6, ...MUSCLE_ORDER.map(p => cov[p]||0));
+  return (
+    <div style={{ display:"grid", gridTemplateColumns:"repeat(7, minmax(0,1fr))", gap:"6px", padding:"14px 10px 10px", borderRadius:"18px", background:UI.surface, border:`1px solid ${UI.line}` }}>
+      {MUSCLE_ORDER.map(p => {
+        const v = cov[p]||0, c = BODY_COLOR[p];
+        return (
+          <div key={p} style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:"6px" }}>
+            <div style={{ height:"64px", width:"100%", display:"flex", alignItems:"flex-end", justifyContent:"center" }}>
+              <div style={{ width:"14px", height:`${v ? Math.max(8, v/max*100) : 5}%`, borderRadius:"6px", background:v ? `linear-gradient(to top, ${c}55, ${c})` : UI.line, boxShadow:v ? `0 0 12px ${c}88` : "none", transition:"height .4s ease" }}/>
+            </div>
+            <span style={mono({ fontSize:"11px", color:v?c:UI.ink3, fontWeight:700 })}>{Math.round(v)}</span>
+            <span style={mono({ fontSize:"7.5px", letterSpacing:"0.04em", color:UI.ink3, textTransform:"uppercase" })}>{p==="Shoulders"?"Delts":p}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function WeekCoverage({ findEx }) {
+  const cov = useMemo(() => {
+    const done = [];
+    for (const d of weekDays()) {
+      const k = dayKeyOf(d);
+      const plan = readJSON(`${k}-planDone`, {}), addons = readJSON(`${k}-addonChecked`, {});
+      for (const [name, n] of Object.entries(plan)) if (n) done.push({ name, n });
+      for (const [name, on] of Object.entries(addons)) if (on && !plan[name]) done.push({ name });
+    }
+    return coverageOf(done, findEx);
+  }, []);
+  return (
+    <div style={{ padding:"14px", borderRadius:"16px", background:UI.surface, border:`1px solid ${UI.line}`, display:"flex", flexDirection:"column", gap:"10px" }}>
+      {MUSCLE_ORDER.map(p => {
+        const v = cov[p]||0, c = BODY_COLOR[p];
+        return (
+          <div key={p} style={{ display:"grid", gridTemplateColumns:"72px minmax(0,1fr) 30px", gap:"10px", alignItems:"center" }}>
+            <span style={mono({ fontSize:"10px", letterSpacing:"0.08em", color:c, textTransform:"uppercase" })}>{p}</span>
+            <div style={{ position:"relative", height:"10px", borderRadius:"6px", background:UI.surface2, overflow:"hidden" }}>
+              <div style={{ height:"100%", width:`${Math.min(100, v/15*100)}%`, borderRadius:"6px", background:c, boxShadow:`0 0 10px ${c}88` }}/>
+              <div style={{ position:"absolute", left:`${10/15*100}%`, top:0, bottom:0, width:"2px", background:UI.ink, opacity:0.5 }}/>
+            </div>
+            <span style={mono({ fontSize:"11px", color:v>=10?c:UI.ink2, textAlign:"right", fontWeight:700 })}>{Math.round(v)}</span>
+          </div>
+        );
+      })}
+      <p style={body({ fontSize:"12px", color:UI.ink3, lineHeight:1.5 })}>Hard sets this week from what you've checked off. The line marks 10, a solid weekly target for growth.</p>
+    </div>
+  );
+}
+
+const coverImage = name => exVideo(name)?.poster || exPhotos(name)?.[1] || null;
+
+const setText = s => s.w ? `${s.w} lb × ${s.r||"?"}` : `${s.r} reps`;
+
+function RoutineCard({ routine, equip, onUse, onAdd, width }) {
+  const img = coverImage(routine.cover), c = routine.color;
+  const count = routine.slots.length;
+  return (
+    <div style={{ position:"relative", flex:width?`0 0 ${width}`:undefined, minHeight:"136px", borderRadius:"18px", overflow:"hidden", border:`1px solid ${c}77`, background:UI.surface, scrollSnapAlign:"start" }}>
+      {img && <img src={img} alt="" loading="lazy" style={{ position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover", opacity:0.45 }}/>}
+      <div style={{ position:"absolute", inset:0, background:`linear-gradient(160deg, ${c}55 0%, transparent 45%, rgba(0,0,0,0.92) 100%)` }}/>
+      <button onClick={() => onUse(routine)} aria-label={`Do ${routine.name}`} style={{ position:"absolute", inset:0, width:"100%", background:"transparent", border:"none", cursor:"pointer" }}/>
+      <div style={{ position:"absolute", left:"12px", right:"12px", bottom:"10px", pointerEvents:"none" }}>
+        <p style={cond({ fontSize:"19px", color:"#fff", lineHeight:1.05, textShadow:"0 2px 8px #000" })}>{routine.name}</p>
+        <p style={body({ fontSize:"11.5px", color:"#ddd", lineHeight:1.3, textShadow:"0 1px 6px #000" })}>{routine.sub}</p>
+        <p style={mono({ fontSize:"9px", letterSpacing:"0.1em", color:c, marginTop:"4px", textTransform:"uppercase" })}>{count} moves</p>
+      </div>
+      {onAdd && <button onClick={() => onAdd(routine)} aria-label={`Add ${routine.name} to today`} style={{ position:"absolute", top:"8px", right:"8px", padding:"6px 10px", borderRadius:"20px", border:`1px solid ${c}`, background:"rgba(0,0,0,0.7)", color:c, cursor:"pointer", ...mono({ fontSize:"9.5px", fontWeight:700, letterSpacing:"0.08em" }) }}>+ ADD</button>}
+    </div>
+  );
+}
+
+function HeroCard({ routine, equip, onStart }) {
+  const vid = exVideo(routine.cover), img = coverImage(routine.cover), c = routine.color;
+  const sets = routine.slots.reduce((a,s) => a + parseSets(s.sets), 0);
+  return (
+    <div style={{ position:"relative", height:"200px", borderRadius:"24px", overflow:"hidden", border:`1px solid ${c}88`, boxShadow:`0 12px 40px -18px ${c}`, marginTop:"16px", background:UI.surface }}>
+      {vid
+        ? <video src={vid.src} poster={vid.poster} autoPlay muted loop playsInline preload="metadata" style={{ position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover", opacity:0.6 }}/>
+        : img && <img src={img} alt="" style={{ position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover", opacity:0.6 }}/>}
+      <div style={{ position:"absolute", inset:0, background:`linear-gradient(105deg, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.55) 55%, ${c}33 100%)` }}/>
+      <div style={{ position:"absolute", left:"16px", right:"16px", bottom:"14px" }}>
+        <p style={mono({ fontSize:"9.5px", letterSpacing:"0.16em", color:c, textTransform:"uppercase" })}>Best full body for today</p>
+        <p style={cond({ fontSize:"34px", color:"#fff", lineHeight:1, marginTop:"4px", textShadow:`0 0 24px ${c}66` })}>{routine.name}</p>
+        <p style={body({ fontSize:"12.5px", color:"#ddd", marginTop:"2px" })}>{routine.sub} · {routine.slots.length} moves · {sets} sets</p>
+        <button onClick={() => onStart(routine)} style={{ marginTop:"10px", padding:"11px 22px", borderRadius:"30px", border:"none", cursor:"pointer", background:c, color:inkOn(c), boxShadow:`0 6px 24px -6px ${c}`, ...mono({ fontSize:"11px", fontWeight:700, letterSpacing:"0.12em" }) }}>DO THIS TODAY</button>
+      </div>
+    </div>
+  );
+}
+
+function EquipToggle({ equip, onChange }) {
+  return (
+    <div role="group" aria-label="Where you're training" style={{ display:"flex", gap:"3px", padding:"3px", borderRadius:"14px", background:UI.surface, border:`1px solid ${UI.line}`, flexShrink:0 }}>
+      {[["home","HOME"],["gym","GYM"]].map(([k,l]) => (
+        <button key={k} onClick={() => onChange(k)} aria-pressed={equip===k} style={{ padding:"10px 13px", borderRadius:"11px", border:"none", cursor:"pointer", background:equip===k?UI.ink:"transparent", color:equip===k?"#07080a":UI.ink3, ...mono({ fontSize:"10px", fontWeight:700, letterSpacing:"0.1em" }) }}>{l}</button>
+      ))}
+    </div>
+  );
+}
+
+const pillBtn = (color, on) => ({ padding:"7px 11px", borderRadius:"20px", cursor:"pointer", border:`1px solid ${on?color:color+"55"}`, background:on?color:`${color}12`, color:on?inkOn(color):color, ...mono({ fontSize:"10px", letterSpacing:"0.08em", fontWeight:700 }), whiteSpace:"nowrap" });
+
+function PlanList({ items, findEx, log, isDone, onToggle, onSwap, onOpen, arranging, onReorder, onRemove }) {
+  const listRef = useRef(null);
+  const [dragName, setDragName] = useState(null);
+  const startDrag = (name, index) => e => {
+    e.preventDefault();
+    let from = index;
+    setDragName(name);
+    const move = ev => {
+      const rows = [...listRef.current.querySelectorAll("[data-row]")];
+      const to = rows.findIndex(r => { const b = r.getBoundingClientRect(); return ev.clientY >= b.top && ev.clientY <= b.bottom; });
+      if (to !== -1 && to !== from) { onReorder(from, to); from = to; }
+      if (ev.clientY < 90) window.scrollBy(0, -12);
+      if (ev.clientY > window.innerHeight - 130) window.scrollBy(0, 12);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+      setDragName(null);
+    };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  };
+  const arrow = (label, disabled, onClick, path) => (
+    <button onClick={onClick} disabled={disabled} aria-label={label} style={{ width:"32px", height:"32px", borderRadius:"10px", border:`1px solid ${UI.line}`, background:UI.surface2, color:disabled?UI.ink3:UI.ink, opacity:disabled?0.35:1, cursor:"pointer", display:"grid", placeItems:"center", padding:0 }}>
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={path}/></svg>
+    </button>
+  );
+
+  return (
+    <div ref={listRef} style={{ display:"flex", flexDirection:"column", gap:"10px" }}>
+      {items.map((it, i) => {
+        const ex = findEx(it.name); if (!ex) return null;
+        const color = exTint(ex), done = isDone(it.name), sets = it.sets || ex.sets;
+        const today = todaySets(log, it.name), last = lastSession(log, it.name);
+        const shell = { borderRadius:"18px", backgroundColor:UI.surface, backgroundImage:`linear-gradient(115deg, ${color}30 0%, transparent 62%)`, border:`1px solid ${color}${dragName===it.name?"ff":"55"}`, boxShadow:dragName===it.name?`0 0 26px -4px ${color}`:`0 0 22px -14px ${color}`, transition:"box-shadow .2s ease, opacity .25s ease" };
+        if (arranging) return (
+          <div key={it.name} data-row style={{ ...shell, display:"flex", alignItems:"center", gap:"8px", padding:"8px" }}>
+            <button onPointerDown={startDrag(it.name, i)} aria-label={`Drag ${it.name}`} style={{ touchAction:"none", cursor:"grab", width:"36px", height:"48px", border:"none", background:"transparent", color, display:"grid", placeItems:"center", flexShrink:0 }}>
+              <svg width="18" height="18" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 4h10M3 8h10M3 12h10"/></svg>
+            </button>
+            <p style={body({ flex:1, minWidth:0, fontSize:"14px", fontWeight:600, color:UI.ink, lineHeight:1.2 })}>{it.name}</p>
+            {arrow(`Move ${it.name} up`, i===0, () => onReorder(i, i-1), "m4 10 4-4 4 4")}
+            {arrow(`Move ${it.name} down`, i===items.length-1, () => onReorder(i, i+1), "m4 6 4 4 4-4")}
+            {arrow(`Remove ${it.name}`, false, () => onRemove(it.name), "m4 4 8 8M12 4l-8 8")}
+          </div>
+        );
+        return (
+          <div key={it.name} data-row style={{ ...shell, padding:"10px", opacity:done?0.6:1 }}>
+            <div style={{ display:"grid", gridTemplateColumns:"76px minmax(0,1fr) auto", gap:"12px", alignItems:"center" }}>
+              <DemoThumb name={ex.name} color={color} size={76} fallback/>
+              <div role="button" tabIndex={0} onClick={() => onSwap(i)} onKeyDown={e => { if (e.key==="Enter"||e.key===" ") { e.preventDefault(); onSwap(i); } }} style={{ minWidth:0, cursor:"pointer" }}>
+                <Tag color={color}>{exKind(ex)}</Tag>
+                <p style={body({ fontSize:"16.5px", fontWeight:600, color:UI.ink, lineHeight:1.18, margin:"3px 0", textDecoration:done?"line-through":"none" })}>{ex.name}</p>
+                <p style={mono({ fontSize:"11px", color:UI.ink2 })}>{sets}</p>
+              </div>
+              <CheckBtn on={done} color={color} label={ex.name} onToggle={() => onToggle(it)}/>
+            </div>
+            <div style={{ display:"flex", gap:"6px", alignItems:"center", marginTop:"9px" }}>
+              <button onClick={() => onSwap(i)} style={pillBtn(color)}>⟳ SWAP</button>
+              <button onClick={() => onOpen(ex.name, color)} style={pillBtn(color)}>✎ LOG · DEMO</button>
+              <span style={mono({ marginLeft:"auto", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", fontSize:"10px", color:today.length?color:UI.ink3 })}>
+                {today.length ? `Today ${summarize(today)}` : last ? `Last ${summarize(last)}` : ""}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function ChangeSheet({ routines, mine, equip, override, buildParts, accent, onUse, onAdd, onSchedule, onToggleBuild, onSave, onDeleteMine, onClose }) {
+  const [name, setName] = useState("");
+  const full = FULL_BODY.map(id => routines.find(r => r.id===id));
+  const rest = routines.filter(r => !FULL_BODY.includes(r.id));
+  const h = t => <p style={mono({ fontSize:"10px", letterSpacing:"0.16em", color:UI.ink3, textTransform:"uppercase", margin:"16px 0 8px" })}>{t}</p>;
+  const grid = { display:"grid", gridTemplateColumns:"repeat(2, minmax(0,1fr))", gap:"8px" };
+  return (
+    <Sheet color={accent} onClose={onClose}>
+      <SheetHead eyebrow="Your call" title="Change workout" sub="Tap a routine to do it, or + ADD to mix it into what you have." color={accent} onClose={onClose}/>
+      <div style={{ overflowY:"auto", minHeight:0, paddingBottom:"8px", WebkitOverflowScrolling:"touch" }}>
+        {h("Best full body · rotate A, B, C")}
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:"8px" }}>
+          {full.map(r => <button key={r.id} onClick={() => onUse(r)} style={{ ...pillBtn(r.color), padding:"14px 4px", borderRadius:"14px", fontSize:"11px" }}>{r.name.toUpperCase()}</button>)}
+        </div>
+        <div style={{ height:"14px" }}/>
+        <BuildDay active={override==="custom" ? buildParts : null} onToggle={onToggleBuild}/>
+        {h("Routines")}
+        <div style={grid}>{rest.map(r => <RoutineCard key={r.id} routine={r} equip={equip} onUse={onUse} onAdd={onAdd}/>)}</div>
+        {mine.length>0 && <>
+          {h("Saved by you")}
+          <div style={{ display:"flex", flexDirection:"column", gap:"6px" }}>
+            {mine.map(r => (
+              <div key={r.id} style={{ display:"flex", gap:"8px", alignItems:"center", padding:"10px", borderRadius:"14px", border:`1px solid ${r.color}55`, background:UI.surface2 }}>
+                <button onClick={() => onUse(r)} style={{ flex:1, minWidth:0, textAlign:"left", background:"transparent", border:"none", color:UI.ink, cursor:"pointer", ...body({ fontSize:"15px", fontWeight:600 }) }}>{r.name}<span style={mono({ display:"block", fontSize:"10px", color:UI.ink3 })}>{r.slots.length} moves</span></button>
+                <button onClick={() => onAdd(r)} style={pillBtn(r.color)}>+ ADD</button>
+                <IconBtn onClick={() => onDeleteMine(r.id)} label={`Delete ${r.name}`}><XIcon/></IconBtn>
+              </div>
+            ))}
+          </div>
+        </>}
+        {h("Save today's list as a routine")}
+        <form onSubmit={e => { e.preventDefault(); if (name.trim()) { onSave(name.trim()); setName(""); } }} style={{ display:"grid", gridTemplateColumns:"minmax(0,1fr) auto", gap:"8px" }}>
+          <label htmlFor="routine-name" style={{ position:"absolute", width:1, height:1, overflow:"hidden", clip:"rect(0 0 0 0)" }}>Routine name</label>
+          <input id="routine-name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Tuesday Pump" autoComplete="off" style={{ ...searchStyle, padding:"12px" }}/>
+          <button type="submit" disabled={!name.trim()} style={{ ...btnStyle("line"), width:"auto", padding:"12px 16px", opacity:name.trim()?1:0.5 }}>SAVE</button>
+        </form>
+        {h("Or follow your weekly schedule")}
+        <SessionPicker override={override} onSet={onSchedule}/>
+      </div>
+    </Sheet>
+  );
+}
+
+function RestScreen({ seconds, next, color, onDone }) {
+  const t = useTimer(seconds);
+  useEffect(() => { t.setRunning(true); }, []);
+  useCountdownFX(t.running, t.timeLeft, t.done);
+  useEffect(() => { if (t.done) onDone(); }, [t.done]);
+  return (
+    <div style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", zIndex:1, padding:"0 24px" }}>
+      <p style={mono({ fontSize:"11px", color, letterSpacing:"0.3em" })}>REST</p>
+      <div style={{ position:"relative", width:"260px", height:"260px", display:"grid", placeItems:"center", margin:"14px 0" }}>
+        <CountdownRing progress={t.progress} color={color} size={260}/>
+        <span style={cond({ fontSize:"76px", color:UI.ink, lineHeight:1, zIndex:1 })}>{t.fmt}</span>
+      </div>
+      <p style={body({ fontSize:"14px", color:UI.ink2, textAlign:"center" })}>Next up: <b style={{ color:UI.ink }}>{next}</b></p>
+      <button onClick={onDone} style={{ ...btnStyle("line"), width:"auto", padding:"13px 28px", marginTop:"20px" }}>SKIP REST</button>
+    </div>
+  );
+}
+
+function GuidedWorkout({ items, findEx, color, log, addSet, isDone, markDone, onClose, onComplete }) {
+  const list = items.map(it => { const ex = findEx(it.name); return ex ? { ...ex, sets:it.sets || ex.sets } : null; }).filter(Boolean);
+  const [idx, setIdx] = useState(() => Math.max(0, list.findIndex(e => !isDone(e.name))));
+  const [counts, setCounts] = useState(() => Object.fromEntries(list.map(e => [e.name, todaySets(log, e.name).length])));
+  const [rest, setRest] = useState(null);
+  const [superset, setSuperset] = useState(false);
+  const [w, setW] = useState("");
+  const [r, setR] = useState("");
+  useWakeLock(true);
+  const ex = list[idx];
+  const partner = superset ? list.find((e,j) => j>idx && !isDone(e.name)) : null;
+  const total = parseSets(ex.sets), setNo = Math.min(total, (counts[ex.name]||0) + 1);
+  const tint = exTint(ex), allDone = list.every(e => isDone(e.name));
+  const media = useDemoMedia(ex.name);
+  const prev = lastSession(log, ex.name);
+  useEffect(() => {
+    const ref = todaySets(log, ex.name).slice(-1)[0] || prev?.[0];
+    setW(ref?.w ? String(ref.w) : ""); setR(ref?.r ? String(ref.r) : "");
+  }, [ex.name]);
+
+  const finishSet = () => {
+    const group = partner ? [ex, partner] : [ex];
+    if (!partner && (parseFloat(w)>0 || parseInt(r,10)>0)) addSet(ex.name, parseFloat(w)||0, parseInt(r,10)||0);
+    const nextCounts = { ...counts }, finished = new Set();
+    for (const e of group) {
+      nextCounts[e.name] = (nextCounts[e.name]||0) + 1;
+      if (nextCounts[e.name] >= parseSets(e.sets)) { markDone(e, true); finished.add(e.name); }
+    }
+    setCounts(nextCounts);
+    const open = e => !finished.has(e.name) && !isDone(e.name);
+    let j = idx;
+    if (!open(ex)) {
+      j = -1;
+      for (let k=1; k<=list.length; k++) { const c = (idx+k) % list.length; if (open(list[c])) { j = c; break; } }
+    }
+    if (j === -1) return;
+    const compound = total >= 3 && ex.body?.some(p => ["Legs","Back","Chest"].includes(p));
+    setRest({ key:Date.now(), seconds:compound ? 120 : 75, idx:j });
+  };
+  const endRest = () => { setIdx(rest.idx); setRest(null); };
+  const input = { ...searchStyle, padding:"11px", textAlign:"center", fontSize:"18px" };
+
+  return (
+    <div style={{ position:"fixed", inset:0, zIndex:998, background:C.bg, display:"flex", flexDirection:"column", maxWidth:"480px", margin:"0 auto" }}>
+      <div style={{ position:"absolute", inset:0, pointerEvents:"none", background:`radial-gradient(ellipse at 50% 20%,${tint}22 0%,transparent 60%)` }}/>
+      <div style={{ padding:"calc(env(safe-area-inset-top) + 16px) 16px 10px", display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", zIndex:1 }}>
+        <button onClick={onClose} style={{ ...pillBtn(UI.ink2), padding:"9px 14px" }}>← BACK</button>
+        <div style={{ display:"flex", gap:"4px", flexWrap:"wrap", justifyContent:"center" }}>
+          {list.map((e,i) => <button key={e.name} onClick={() => { setRest(null); setIdx(i); }} aria-label={`Go to ${e.name}`} style={{ width:i===idx?"18px":"7px", height:"7px", borderRadius:"4px", border:"none", padding:0, cursor:"pointer", background:isDone(e.name)||i===idx?exTint(e):C.muted, transition:"width .2s ease" }}/>)}
+        </div>
+        <button onClick={() => setSuperset(s => !s)} aria-pressed={superset} style={pillBtn(tint, superset)}>SUPERSET</button>
+      </div>
+      {allDone ? (
+        <div style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", zIndex:1, padding:"28px" }}>
+          <div style={cond({ fontSize:"72px", color, textShadow:`0 0 60px ${color}88`, lineHeight:1 })}>DONE</div>
+          <p style={body({ fontSize:"16px", color:UI.ink2, margin:"12px 0 36px" })}>Every exercise is checked off.</p>
+          <button onClick={() => { onComplete(); onClose(); }} style={{ ...btnStyle("solid", color), width:"auto", padding:"16px 48px" }}>FINISH</button>
+        </div>
+      ) : rest ? (
+        <RestScreen key={rest.key} seconds={rest.seconds} next={list[rest.idx].name} color={tint} onDone={endRest}/>
+      ) : (
+        <div style={{ flex:1, minHeight:0, display:"flex", flexDirection:"column", padding:"0 20px calc(env(safe-area-inset-bottom) + 16px)", zIndex:1 }}>
+          <div style={{ flex:1, minHeight:0, overflowY:"auto" }}>
+            {[ex, partner].filter(Boolean).map((e,k) => (
+              <div key={e.name} style={{ marginBottom:"14px" }}>
+                <p style={mono({ fontSize:"10px", color:exTint(e), letterSpacing:"0.22em", textTransform:"uppercase", marginBottom:"6px" })}>{partner ? (k===0?"A · ":"B · ") : `${idx+1} of ${list.length} · `}{exKind(e)}</p>
+                <h1 style={cond({ fontSize:partner?"28px":"36px", color:UI.ink, lineHeight:1.02, marginBottom:"10px" })}>{e.name}</h1>
+                {!partner && (media || hasDemo(e.name)) && <DemoFrames name={e.name} color={exTint(e)}/>}
+                <p style={body({ fontSize:"13.5px", color:UI.ink2, lineHeight:1.55, marginTop:"10px" })}>{e.note}</p>
+                <button onClick={() => speakEx(e.name, e.note)} style={{ ...pillBtn(exTint(e)), marginTop:"8px" }}>🔊 HEAR CUES</button>
+              </div>
+            ))}
+          </div>
+          <div style={{ flexShrink:0, paddingTop:"10px", borderTop:`1px solid ${UI.line}` }}>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", marginBottom:"8px" }}>
+              <span style={cond({ fontSize:"22px", color:tint })}>{total>1 ? `Set ${setNo} of ${total}` : ex.sets}</span>
+              <span style={mono({ fontSize:"10.5px", color:UI.ink3 })}>{total>1 ? ex.sets : ""}{prev ? ` · last ${summarize(prev)}` : ""}</span>
+            </div>
+            {!partner && <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"8px", marginBottom:"8px" }}>
+              <label><span style={mono({ fontSize:"9px", color:UI.ink3, letterSpacing:"0.12em" })}>WEIGHT (LB)</span><input id="g-weight" inputMode="decimal" value={w} onChange={e => setW(e.target.value.replace(/[^0-9.]/g,""))} style={input}/></label>
+              <label><span style={mono({ fontSize:"9px", color:UI.ink3, letterSpacing:"0.12em" })}>REPS</span><input id="g-reps" inputMode="numeric" value={r} onChange={e => setR(e.target.value.replace(/[^0-9]/g,""))} style={input}/></label>
+            </div>}
+            <button onClick={finishSet} style={{ ...btnStyle("solid", tint), color:inkOn(tint), padding:"18px", fontSize:"14px" }}>✓ {total>1 ? "SET DONE" : "DONE"}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [tab,setTab] = useState("today");
   const [dayOverride, setDayOverride] = usePersisted("dayOverride", null); // null | "A" | "B" | "flex" | "custom"
@@ -1944,29 +2257,37 @@ export default function App() {
     if(dayOverride==="custom" && buildParts.length) return { type:"lift", split:"custom", parts:buildParts };
     if(dayOverride==="A")    return { type:"lift", split:"A" };
     if(dayOverride==="B")    return { type:"lift", split:"B" };
-    if(dayOverride==="flex") return { type:"flex", isWeekend:true };
+    if(dayOverride==="flex") return { type:"flex", isWeekend:false };
     return getDayPlan();
   },[dayOverride, buildParts]);
   const splitKey = day.split==="custom" ? "custom:"+day.parts.join("+") : day.split;
   const today = new Date().toLocaleDateString("en-US",{ weekday:"long", month:"short", day:"numeric" });
-  const scheduled = getDayPlan();
-  const scheduledLabel = scheduled.type==="lift" ? (scheduled.split==="A"?"ARMS/CHEST":"LEGS/BACK") : "FLEX";
 
   // ── Persisted state: survives app close, auto-resets at midnight ──
   const [dailyChecked, setDailyChecked] = usePersisted("daily", {});
   const [rehabChecked, setRehabChecked] = usePersisted("rehab", {});
   const [stackChecked, setStackChecked] = usePersisted("stack", {});
-  const [liftChecked,  setLiftChecked]  = usePersisted("lift",  {});
-  const [flexChecked,  setFlexChecked]  = usePersisted("flex",  {});
-  const [addons, setAddons] = usePersisted("addons", []);
-  const [addonChecked, setAddonChecked] = usePersisted("addonChecked", {});
+  const [liftChecked] = usePersisted("lift", {});        // older per-slot checks, still honored
+  const [liftSwaps] = usePersisted("liftSwaps", {});     // older slot swaps, still honored
+  const [addons] = usePersisted("addons", []);
+  const [addonChecked] = usePersisted("addonChecked", {});
+  const [plan, setPlan] = usePersisted("plan", null);    // today's edited list; null follows the schedule
+  const [planDone, setPlanDone] = usePersisted("planDone", {});
   const [timerStates,  setTimerStates]  = usePersisted("timers",
     SNACK_CONFIG.reduce((acc,cfg)=>({...acc,[cfg.id]:{timeLeft:cfg.duration,running:false,done:false}}),{})
   );
+
+  // ── Kept across days ──
   const [prWeights, setPRWeights] = usePR();
   const [custom, setCustom] = useStoredJSON(CUSTOM_KEY, []);
   const [overrides, setOverrides] = useStoredJSON(OVERRIDE_KEY, {});
+  const [log, setLog] = useStoredJSON("cw-log", {});
+  const [equip, setEquip] = useStoredJSON("cw-equip", "home");
+  const [mine, setMine] = useStoredJSON("cw-my-routines", []);
+  const [lastFull, setLastFull] = useStoredJSON("cw-lastfull", null);
+
   const [open, setOpen] = useState({ rehab:false });
+  const [arranging, setArranging] = useState(false);
   const [sheet, setSheet] = useState(null);
   const [toastMsg, setToastMsg] = useState("");
   const toastT = useRef(null);
@@ -1981,7 +2302,6 @@ export default function App() {
   const [pulseDismissed, setPulseDismissed] = useState(false);
   const [theme, setTheme] = useState(()=>{ try { return localStorage.getItem("cw-theme")||"black"; } catch { return "black"; } });
   useEffect(()=>{ try { localStorage.setItem("cw-theme",theme); } catch {} },[theme]);
-  const handleWorkoutComplete = (data) => { setCinematicData(data); setShowCinematic(true); };
   const handleCinematicDone = () => { setShowCinematic(false); setShowRPE(true); };
   const handleRPE = (val) => {
     if (val > 0) {
@@ -1999,6 +2319,13 @@ export default function App() {
   const customByName = useMemo(()=>Object.fromEntries(custom.map(e=>[e.name, e])), [custom]);
   const library = useMemo(()=>[...custom, ...LIBRARY], [custom]);
   const findEx = name => customByName[name] || LIB_INDEX[name] || EX_INDEX[name];
+  const routines = useMemo(()=>[
+    ...ROUTINES,
+    ...Object.values(FLEX_POOLS).map(p=>{
+      const picks = pick(p.exercises, 5, p.id);
+      return { id:"flex-"+p.id, name:p.label, sub:"Flex set, new picks daily", color:p.color, title:[p.label], cover:picks[0].name, slots:picks.map(e=>({ home:e.name, gym:e.name, sets:e.sets })) };
+    }),
+  ], []);
 
   // ── HIIT (unchanged) ──
   const [impactMode, setImpactMode] = usePersisted("impactMode", "high");
@@ -2007,63 +2334,91 @@ export default function App() {
   const hiitSpare = [...AEROBIC_POOL, ...LOW_IMPACT_POOL].filter(n=>!hiitExercises.flat().includes(n));
   const swapHiit = (si, ei, name) => setHiitSwaps(s=>({ ...s, [`${impactMode}-${si}-${ei}`]: name }));
 
-  // ── Lift: seeded picks, each slot swappable to anything ──
-  const baseLiftPicks = useMemo(()=>{
+  // ── The scheduled workout for the day ──
+  const liftExercises = useMemo(()=>{
     if(day.type!=="lift") return null;
-    if(day.split==="custom") return customLift(day.parts);
-    return pickBalanced(day.split==="A"?LIFTING_A:LIFTING_B,"lift"+day.split);
-  },[day]);
-  const [liftSwaps, setLiftSwaps] = usePersisted("liftSwaps", {});
-  const liftData = useMemo(()=>{
-    if(!baseLiftPicks) return null;
-    const pool = day.split==="custom" ? baseLiftPicks : day.split==="A" ? LIFTING_A : LIFTING_B;
-    const base = day.split==="custom" ? baseLiftPicks.exercises : baseLiftPicks;
-    const exercises = base.map((ex,i)=>{
+    const base = day.split==="custom" ? customLift(day.parts).exercises : pickBalanced(day.split==="A"?LIFTING_A:LIFTING_B,"lift"+day.split);
+    return base.map((ex,i)=>{
       const n = liftSwaps[`${splitKey}-${i}`];
       if(!n) return ex;
-      if(typeof n==="string") { const f = findEx(n); return f ? { ...f, cat:ex.cat } : ex; }
+      if(typeof n==="string") return findEx(n) || ex;
       const opts = ALL_LIFT.filter(e=>e.cat===ex.cat);
       return opts[(opts.findIndex(e=>e.name===ex.name)+n)%opts.length];
     });
-    return { ...pool, exercises, categories:exercises.map(e=>e.cat), pool:ALL_LIFT };
-  },[baseLiftPicks,liftSwaps,day,splitKey,customByName]);
-  const splitLiftChecked = liftChecked[splitKey]||{};
-  const setSplitLiftChecked = c=>setLiftChecked(f=>({...f,[splitKey]:typeof c==="function"?c(f[splitKey]||{}):c}));
-  const chooseLift = (i,name)=>{
-    setLiftSwaps(s=>({...s,[`${splitKey}-${i}`]:name}));
-    setLiftChecked(f=>{const pc={...(f[splitKey]||{})};delete pc[i];return{...f,[splitKey]:pc};});
-    setAddons(a=>a.filter(n=>n!==name));
+  },[day,liftSwaps,splitKey,customByName]);
+
+  const yogaDay = day.type==="flex" && (!day.isWeekend || dayOverride==="flex");
+  const scheduledItems = liftExercises ? liftExercises.map(e=>({ name:e.name, sets:e.sets }))
+    : yogaDay ? routines.find(r=>r.id==="yoga").slots.map(s=>({ name:s.home, sets:s.sets })) : [];
+  const derived = uniqByName([...scheduledItems, ...addons.map(name=>({ name, sets:findEx(name)?.sets }))]).filter(it=>findEx(it.name));
+  const items = plan ? plan.items.filter(it=>findEx(it.name)) : derived;
+
+  const baseAccent = day.split==="custom" ? BODY_COLOR[day.parts[0]] : day.type==="lift" ? (day.split==="A"?C.yellow:C.teal) : yogaDay ? C.purple : C.orange;
+  const baseTitle = day.split==="custom" ? day.parts : day.type==="lift" ? (day.split==="A"?["Arms","Chest"]:["Legs","Back"]) : yogaDay ? ["Yoga Flow"] : ["Your Call"];
+  const accent = plan?.color || baseAccent;
+  const title = plan?.title || baseTitle;
+  const titleColors = !plan && day.split==="custom" ? day.parts.map(p=>BODY_COLOR[p]) : null;
+
+  // ── Checking things off ──
+  const isDone = name => {
+    if (planDone[name] !== undefined) return !!planDone[name];
+    return !!addonChecked[name] || !!liftExercises?.some((e,i)=>e.name===name && liftChecked[splitKey]?.[i]);
+  };
+  const markDone = (it, on) => {
+    setPlanDone(p=>({ ...p, [it.name]: on ? parseSets(it.sets || findEx(it.name)?.sets) : 0 }));
+    if (on && FULL_BODY.includes(plan?.routine)) setLastFull({ id:plan.routine, d:isoDay() });
   };
 
-  // ── Flex: seeded picks, each swappable to anything ──
-  const [baseFlexPicks] = useState(()=>Object.fromEntries(Object.values(FLEX_POOLS).map(p=>[p.id, pick(p.exercises,5,p.id)])));
-  const [flexSwaps, setFlexSwaps] = usePersisted("flexSwaps", {});
-  const flexExercises = useMemo(()=>
-    Object.fromEntries(Object.entries(baseFlexPicks).map(([pid,baseExs])=>{
-      const pool = FLEX_POOLS[pid];
-      return [pid, baseExs.map((ex,i)=>{
-        const n = flexSwaps[`${pid}-${i}`];
-        if(!n) return ex;
-        if(typeof n==="string") return findEx(n) || ex;
-        return pool.exercises[(pool.exercises.findIndex(e=>e.name===ex.name)+n)%pool.exercises.length];
-      })];
-    }))
-  ,[baseFlexPicks,flexSwaps,customByName]);
-  const chooseFlex = (pid,i,name)=>{
-    setFlexSwaps(s=>({...s,[`${pid}-${i}`]:name}));
-    setFlexChecked(f=>{const pc={...(f[pid]||{})};delete pc[i];return{...f,[pid]:pc};});
-  };
-
-  // ── Add-ons ──
-  const todayNames = new Set([...(liftData ? liftData.exercises.map(e=>e.name) : []), ...addons]);
+  // ── Editing today's list ──
+  const edit = fn => setPlan(p=>{
+    const cur = p || { items:derived, title:baseTitle, color:baseAccent };
+    return { ...cur, dirty:true, items:fn(cur.items) };
+  });
+  const todayNames = new Set(items.map(i=>i.name));
   const inToday = name => todayNames.has(name);
   const addToToday = name => {
     if (inToday(name)) { toast(`${name} is already in today's workout`); return; }
-    setAddons(a=>[...a, name]); toast(`${name} added to today`);
+    edit(list=>uniqByName([...list, { name, sets:findEx(name)?.sets }])); toast(`${name} added to today`);
   };
-  const removeAddon = name => { setAddons(a=>a.filter(n=>n!==name)); setAddonChecked(c=>{ const n={...c}; delete n[name]; return n; }); };
+  const removeItem = name => { edit(list=>list.filter(i=>i.name!==name)); toast(`Removed ${name}`); };
+  const reorder = (from, to) => edit(list=>{ const next=[...list]; const [moved]=next.splice(from,1); next.splice(to,0,moved); return next; });
 
-  // ── Your own exercises, clips, best weights ──
+  const slotsFor = (r, where=equip) => uniqByName(r.slots.map(s=>({ name:s[where], sets:s.sets })).filter(i=>findEx(i.name)));
+  const planFrom = (r, where) => ({ routine:r.id, title:r.title, color:r.color, source:r.source, items:slotsFor(r, where) });
+  const useRoutine = r => { setPlan(planFrom(r)); setSheet(null); setArranging(false); toast(`${r.name} is today's workout`); window.scrollTo(0,0); };
+  const addRoutine = r => {
+    const extra = slotsFor(r).filter(i=>!inToday(i.name));
+    if (!extra.length) { toast("Those moves are already in today's workout"); return; }
+    edit(list=>uniqByName([...list, ...extra])); setSheet(null); toast(`Added ${extra.length} moves from ${r.name}`);
+  };
+  const changeEquip = where => {
+    setEquip(where);
+    const r = routines.find(x=>x.id===plan?.routine);
+    if (r && !plan.dirty) { setPlan(planFrom(r, where)); toast(where==="gym" ? "Switched to gym moves" : "Switched to home moves"); }
+    else toast(where==="gym" ? "Routines will use gym moves" : "Routines will use band and dumbbell moves");
+  };
+  const chooseSchedule = k => { setPlan(null); setDayOverride(k); setSheet(null); };
+  const toggleBuild = p => {
+    const cur = dayOverride==="custom" && !plan ? buildParts : [];
+    const next = cur.includes(p) ? cur.filter(x=>x!==p) : [...cur, p];
+    setPlan(null);
+    if (!next.length) { setBuildParts([]); setDayOverride(null); return; }
+    setBuildParts(next); setDayOverride("custom");
+  };
+  const saveRoutine = name => {
+    if (!items.length) { toast("Add some exercises first"); return; }
+    setMine(m=>[{ id:"my"+Date.now(), name, color:accent, title:[name], sub:"Saved by you", cover:items[0].name, slots:items.map(i=>({ home:i.name, gym:i.name, sets:i.sets })) }, ...m]);
+    toast(`Saved ${name}`);
+  };
+
+  // ── Set logging ──
+  const addSet = (name, w, r) => {
+    setLog(l=>({ ...l, [name]:[...(l[name]||[]), { d:isoDay(), w, r }].slice(-90) }));
+    if (w > (prWeights[name]||0)) setPRWeights(p=>({ ...p, [name]:w }));
+  };
+  const removeLastSet = name => setLog(l=>({ ...l, [name]:(l[name]||[]).slice(0,-1) }));
+
+  // ── Your own exercises and clips ──
   const saveCustom = async (ex, file) => {
     let media = null;
     if (file) { const id = `m${Date.now()}`; await mediaDB.put(id, file); media = { id, kind:file.type.startsWith("video")?"video":"image" }; }
@@ -2083,58 +2438,43 @@ export default function App() {
   };
   const deleteCustom = name => {
     const e = customByName[name]; if (e?.media) mediaDB.del(e.media.id).catch(()=>{});
-    setCustom(list=>list.filter(x=>x.name!==name)); removeAddon(name); setDemo(null); toast(`Deleted ${name}`);
+    if (inToday(name)) edit(list=>list.filter(i=>i.name!==name));
+    setCustom(list=>list.filter(x=>x.name!==name)); setDemo(null); toast(`Deleted ${name}`);
   };
-  const setPR = (name, lbs) => { setPRWeights(p=>({ ...p, [name]:lbs })); toast(`Best weight saved: ${lbs} lb`); };
   const restoreBackup = d => {
     setCustom(list=>{ const have = new Set(list.map(e=>e.name)); return [...list, ...(d.custom||[]).filter(e=>!have.has(e.name))]; });
     setOverrides(o=>({ ...(d.overrides||{}), ...o }));
     setPRWeights(p=>({ ...(d.prWeights||{}), ...p }));
+    setLog(l=>({ ...(d.log||{}), ...l }));
+    setMine(m=>{ const have = new Set(m.map(r=>r.id)); return [...m, ...(d.routines||[]).filter(r=>!have.has(r.id))]; });
   };
-  const appCtx = { findEx, overrides, prWeights, inToday, addToToday:n=>{ addToToday(n); setDemo(null); }, setOwnClip, clearOwnClip, deleteCustom, setPR };
+  const appCtx = { findEx, overrides, prWeights, log, addSet, removeLastSet, inToday, addToToday:n=>{ addToToday(n); setDemo(null); }, setOwnClip, clearOwnClip, deleteCustom };
 
-  // ── Today's plan and progress ──
-  const accent = day.split==="custom" ? BODY_COLOR[day.parts[0]] : day.type==="lift" ? (day.split==="A"?C.yellow:C.teal) : day.isWeekend ? C.orange : C.purple;
-  const title = day.split==="custom" ? day.parts : day.type==="lift" ? (day.split==="A"?["Arms","Chest"]:["Legs","Back"]) : day.isWeekend ? ["Flex","Day"] : ["Yoga","Core"];
-  const titleColors = day.split==="custom" ? day.parts.map(p=>BODY_COLOR[p]) : null;
-  const toggleBuild = p => {
-    const cur = dayOverride==="custom" ? buildParts : [];
-    const next = cur.includes(p) ? cur.filter(x=>x!==p) : [...cur, p];
-    if (!next.length) { setBuildParts([]); setDayOverride(null); toast("Back to today's scheduled workout"); return; }
-    setBuildParts(next); setDayOverride("custom");
-  };
-  const flexPoolIds = day.type==="flex" ? (day.isWeekend ? Object.keys(FLEX_POOLS) : ["core"]) : [];
-  const flexTotals = flexPoolIds.map(pid=>({ pid, done:Object.values(flexChecked[pid]||{}).filter(Boolean).length }));
-  const workTotal = (liftData ? liftData.exercises.length : 0) + addons.length + REHAB.length
-    + (day.type==="flex" ? (day.isWeekend ? 5*Math.max(1, flexTotals.filter(t=>t.done>0).length) : 5) : 0);
-  const workDone = Object.values(splitLiftChecked).filter(Boolean).length + addons.filter(n=>addonChecked[n]).length
-    + Object.values(rehabChecked).filter(Boolean).length + flexTotals.reduce((a,t)=>a+t.done,0);
-  const pct = workTotal ? Math.min(100, Math.round(workDone/workTotal*100)) : 0;
+  // ── Progress for today ──
+  const rehabDone = Object.values(rehabChecked).filter(Boolean).length;
+  const workDone = items.filter(i=>isDone(i.name)).length + rehabDone;
+  const pct = items.length ? Math.min(100, Math.round(workDone/(items.length+REHAB.length)*100)) : 0;
+  const setCount = items.reduce((a,i)=>a+parseSets(i.sets),0);
   const suggestions = suggestionsFor(day.type==="lift" ? day.split : "flex", day.parts);
+  const nextFull = lastFull ? (lastFull.d===isoDay() ? lastFull.id : FULL_BODY[(FULL_BODY.indexOf(lastFull.id)+1) % FULL_BODY.length]) : FULL_BODY[0];
+  const hero = routines.find(r=>r.id===nextFull) || routines[0];
+  const cueCat = items.map(i=>findEx(i.name)?.cat?.replace("core_acc","core")).find(c=>c && SCIENCE_CUES[c]) || null;
 
-  // Guided mode runs the five slots, then any add-ons
-  const guidedData = liftData ? { ...liftData, exercises:[...liftData.exercises, ...addons.map(findEx).filter(Boolean)] } : null;
-  const slotCount = liftData ? liftData.exercises.length : 0;
-  const guidedChecked = { ...splitLiftChecked, ...Object.fromEntries(addons.map((n,j)=>[slotCount+j, !!addonChecked[n]])) };
-  const setGuidedChecked = upd => {
-    const next = typeof upd==="function" ? upd(guidedChecked) : upd;
-    setSplitLiftChecked(Object.fromEntries(Object.entries(next).filter(([k])=>+k<slotCount)));
-    setAddonChecked(c=>({ ...c, ...Object.fromEntries(addons.map((n,j)=>[n, !!next[slotCount+j]])) }));
+  const openSwap = i => {
+    const old = items[i], ex = findEx(old.name), color = exTint(ex);
+    const group = ex.cat ? library.filter(e=>e.cat===ex.cat) : library.filter(e=>e.body?.[0]===ex.body?.[0]);
+    const label = exKind(ex);
+    setSheet({ kind:"pick", eyebrow:label, title:`Swap ${label}`, sub:<>Replacing <b>{old.name}</b></>, color,
+      primary:{ label:label.toUpperCase(), names:group.map(e=>e.name) },
+      onPick:name=>{
+        setSheet(null);
+        if (name===old.name) return;
+        if (inToday(name)) { toast(`${name} is already in today's workout`); return; }
+        edit(list=>list.map(it=>it.name===old.name ? { name, sets:plan?.routine ? it.sets : findEx(name)?.sets } : it));
+        toast(`Swapped in ${name}`);
+      } });
   };
-
-  const openSwap = (i) => {
-    const ex = liftData.exercises[i], cat = ex.cat, color = SLOT_COLOR[cat] || accent;
-    setSheet({ kind:"pick", eyebrow:`Slot ${i+1} · ${CAT_LABEL[cat]}`, title:`Swap ${CAT_LABEL[cat]}`, sub:<>Replacing <b>{ex.name}</b></>, color,
-      primary:{ label:CAT_LABEL[cat].toUpperCase(), names:ALL_LIFT.filter(e=>e.cat===cat).map(e=>e.name) },
-      onPick:name=>{ chooseLift(i,name); setSheet(null); toast(name===ex.name ? `Kept ${name}` : `Swapped in ${name}`); } });
-  };
-  const openFlexSwap = (pid, i) => {
-    const pool = FLEX_POOLS[pid], ex = flexExercises[pid][i];
-    setSheet({ kind:"pick", eyebrow:pool.label, title:"Swap exercise", sub:<>Replacing <b>{ex.name}</b></>, color:pool.color,
-      primary:{ label:pool.label, names:pool.exercises.map(e=>e.name) },
-      onPick:name=>{ chooseFlex(pid,i,name); setSheet(null); toast(`Swapped in ${name}`); } });
-  };
-  const openAdd = () => setSheet({ kind:"pick", eyebrow:"Library", title:"Add to today", sub:"Anything you pick joins today's workout as an add-on.", color:accent, primary:null,
+  const openAdd = () => setSheet({ kind:"pick", eyebrow:"Library", title:"Add to today", sub:"Anything you pick joins today's list.", color:accent, primary:null,
     onPick:name=>{ addToToday(name); setSheet(null); } });
 
   const bg = theme==="midnight" ? "#0a0e18" : C.bg;
@@ -2145,9 +2485,12 @@ export default function App() {
       {demo && <DemoViewer name={demo.name} color={demo.color||C.yellow} onClose={()=>setDemo(null)}/>}
       {showCinematic && cinematicData && <SessionCinematic data={cinematicData} onDone={handleCinematicDone}/>}
       {showRPE && <RPECapture onSubmit={handleRPE}/>}
-      {guided && guidedData && <LiftWorkoutMode data={{ ...guidedData, color:accent }} checked={guidedChecked} setChecked={setGuidedChecked} onClose={()=>setGuided(false)} onComplete={()=>handleWorkoutComplete(liftData)}/>}
+      {guided && items.length>0 && <GuidedWorkout items={items} findEx={findEx} color={accent} log={log} addSet={addSet} isDone={isDone} markDone={markDone}
+        onClose={()=>setGuided(false)} onComplete={()=>{ setCinematicData({ label:title.join(" "), color:accent }); setShowCinematic(true); }}/>}
       {sheet?.kind==="pick" && <PickerSheet {...sheet} library={library} inUse={todayNames} onClose={()=>setSheet(null)}/>}
       {sheet?.kind==="new" && <NewExerciseSheet existing={n=>!!findEx(n)} onSave={saveCustom} onClose={()=>setSheet(null)}/>}
+      {sheet?.kind==="change" && <ChangeSheet routines={routines} mine={mine} equip={equip} override={plan ? "plan" : dayOverride} buildParts={buildParts} accent={accent}
+        onUse={useRoutine} onAdd={addRoutine} onSchedule={chooseSchedule} onToggleBuild={toggleBuild} onSave={saveRoutine} onDeleteMine={id=>setMine(m=>m.filter(r=>r.id!==id))} onClose={()=>setSheet(null)}/>}
       <Toast msg={toastMsg}/>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap');
@@ -2166,64 +2509,46 @@ export default function App() {
         @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
       `}</style>
       <div style={{ minHeight:"100vh", maxWidth:"480px", margin:"0 auto", padding:"0 16px 120px", overflowX:"hidden", color:UI.ink,
-        background:tab==="today" ? `radial-gradient(120% 340px at 50% -60px, ${accent}26, transparent 70%), ${bg}` : bg }}>
+        background:tab==="today" ? `radial-gradient(120% 360px at 50% -60px, ${accent}2e, transparent 70%), ${bg}` : bg }}>
 
         {tab==="today" && <>
-          <TodayHeader title={title} titleColors={titleColors} buildParts={buildParts} onToggleBuild={toggleBuild} accent={accent} pct={pct} eyebrow={`${today}${day.type==="lift"?"":" · flex"}`} override={dayOverride} scheduledLabel={scheduledLabel}
-            onSetOverride={setDayOverride} theme={theme} onTheme={()=>setTheme(t=>t==="midnight"?"black":"midnight")}/>
+          <TodayHeader title={title} titleColors={titleColors} accent={accent} pct={pct} eyebrow={today} theme={theme} onTheme={()=>setTheme(t=>t==="midnight"?"black":"midnight")}/>
+          <div style={{ display:"flex", gap:"8px", marginTop:"14px" }}>
+            <button onClick={()=>setSheet({ kind:"change" })} style={{ ...btnStyle("line"), flex:1, borderColor:accent+"77", color:accent }}>⇄ CHANGE WORKOUT</button>
+            <EquipToggle equip={equip} onChange={changeEquip}/>
+          </div>
           {!pulseDismissed && coachPulse && <div style={{ marginTop:"16px" }}><CoachPulseBrief pulse={coachPulse} onDismiss={dismissPulse}/></div>}
+          {!FULL_BODY.includes(plan?.routine) && <HeroCard routine={hero} equip={equip} onStart={useRoutine}/>}
 
-          {liftData && <>
-            <SectionHead title="Lift" aside={`${liftData.exercises.length} slots${addons.length?` + ${addons.length} add-on${addons.length>1?"s":""}`:""}`}/>
-            <ScienceCue category={liftData.categories[getDaySeed("cue") % liftData.categories.length].replace("core_acc","core")} color={accent}/>
-            <div style={{ display:"flex", flexDirection:"column", gap:"8px" }}>
-              {liftData.exercises.map((ex,i)=>{
-                const color = SLOT_COLOR[ex.cat] || accent;
-                return <ExCard key={i} ex={ex} color={color} done={!!splitLiftChecked[i]} onTap={()=>openSwap(i)}
-                  tag={<Tag color={color}>{CAT_LABEL[ex.cat]}</Tag>} hint={<Tag color={UI.ink3}>· tap to swap</Tag>}
-                  right={<CheckBtn on={!!splitLiftChecked[i]} color={color} label={ex.name} onToggle={()=>setSplitLiftChecked(c=>({...c,[i]:!c[i]}))}/>}/>;
-              })}
-            </div>
-          </>}
-
-          {day.type==="flex" && <>
-            <SectionHead title={day.isWeekend ? "Choose your day" : "Core & stability"} aside="tap a move to swap"/>
-            {day.isWeekend && <p style={body({ fontSize:"14px", color:UI.ink2, margin:"-2px 0 10px", lineHeight:1.5 })}>Rest, yoga, or open any set below. Full rest is a real option: sleep, eat well, let it rebuild.</p>}
-            {!day.isWeekend && <p style={body({ fontSize:"14px", color:UI.ink2, margin:"-2px 0 10px", lineHeight:1.5 })}>Yoga today, plus this core set.</p>}
-            {flexPoolIds.map(pid=>{
-              const pool = FLEX_POOLS[pid], exs = flexExercises[pid], chk = flexChecked[pid]||{};
-              const done = exs.filter((_,i)=>chk[i]).length;
-              return (
-                <Fold key={pid} eyebrow={pool.label} title={`${exs.length} moves`} color={pool.color} count={`${done}/${exs.length}`} open={!!open[pid] || !day.isWeekend} onToggle={()=>setOpen(o=>({ ...o, [pid]:!o[pid] }))}>
-                  {exs.map((ex,i)=><ExCard key={i} ex={ex} color={pool.color} done={!!chk[i]} onTap={()=>openFlexSwap(pid,i)}
-                    right={<CheckBtn on={!!chk[i]} color={pool.color} label={ex.name} onToggle={()=>setFlexChecked(f=>({ ...f, [pid]:{ ...(f[pid]||{}), [i]:!(f[pid]||{})[i] } }))}/>}/>)}
-                </Fold>
-              );
-            })}
-          </>}
-
-          {addons.length>0 && <>
-            {!liftData && <SectionHead title="Add-ons" aside={`${addons.length} added`}/>}
-            <div style={{ display:"flex", flexDirection:"column", gap:"8px", marginTop:liftData?"8px":0 }}>
-              {addons.map(n=>{
-                const ex = findEx(n); if (!ex) return null;
-                const color = exColor(ex);
-                return <ExCard key={n} ex={ex} color={color} done={!!addonChecked[n]} onTap={()=>openDemo(n, color)} tag={<Tag color={C.yellow}>Add-on</Tag>}
-                  right={<><CheckBtn on={!!addonChecked[n]} color={color} label={n} onToggle={()=>setAddonChecked(c=>({ ...c, [n]:!c[n] }))}/><IconBtn onClick={()=>removeAddon(n)} label={`Remove ${n}`}><XIcon/></IconBtn></>}/>;
-              })}
-            </div>
-          </>}
-
-          <div style={{ display:"flex", flexDirection:"column", gap:"8px", marginTop:"10px" }}>
+          <SectionHead title="Today's workout" aside={items.length ? `${items.length} moves · ${setCount} sets` : ""}/>
+          {items.length>0 && <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", marginBottom:"10px" }}>
+            <button onClick={()=>setArranging(a=>!a)} aria-pressed={arranging} style={pillBtn(accent, arranging)}>{arranging ? "✓ DONE ARRANGING" : "⇅ REORDER · REMOVE"}</button>
+            {plan?.source && <a href={plan.source} target="_blank" rel="noopener noreferrer" style={mono({ fontSize:"10px", letterSpacing:"0.08em", color:UI.ink2 })}>SOURCE VIDEO ↗</a>}
+          </div>}
+          {!arranging && cueCat && <ScienceCue category={cueCat} color={accent}/>}
+          {items.length>0
+            ? <PlanList items={items} findEx={findEx} log={log} isDone={isDone} onToggle={it=>markDone(it, !isDone(it.name))} onSwap={openSwap} onOpen={openDemo} arranging={arranging} onReorder={reorder} onRemove={removeItem}/>
+            : <p style={body({ fontSize:"14px", color:UI.ink2, padding:"16px", background:UI.surface, border:`1px solid ${UI.line}`, borderRadius:"18px", lineHeight:1.55 })}>Nothing scheduled. Do the full body above, pick a routine, or add any exercise. Resting is a fine choice too.</p>}
+          <div style={{ display:"flex", flexDirection:"column", gap:"8px", marginTop:"12px" }}>
+            {items.length>0 && <button onClick={()=>{ setArranging(false); setGuided(true); }} style={{ ...btnStyle("solid", accent), color:inkOn(accent), padding:"17px" }}>▶ START GUIDED WORKOUT</button>}
             <button onClick={openAdd} style={btnStyle("ghost", accent)}>+ Add any exercise</button>
-            {liftData && <button onClick={()=>setGuided(true)} style={btnStyle("solid", accent)}>▶ Start guided workout</button>}
+          </div>
+
+          {items.length>0 && <>
+            <SectionHead title="What today hits" aside="sets per muscle"/>
+            <CoverageColumns cov={coverageOf(items, findEx)}/>
+          </>}
+
+          <SectionHead title="Mix it up" aside="swipe →"/>
+          <div style={{ display:"flex", gap:"10px", overflowX:"auto", scrollSnapType:"x mandatory", paddingBottom:"4px", WebkitOverflowScrolling:"touch" }}>
+            {[...mine, ...routines.filter(r=>!FULL_BODY.includes(r.id))].map(r=><RoutineCard key={r.id} routine={r} equip={equip} onUse={useRoutine} onAdd={addRoutine} width="190px"/>)}
           </div>
 
           <SectionHead title="Add-ons for today" aside="from your extras"/>
           <SuggestRail names={suggestions} onAdd={addToToday}/>
 
           <div style={{ marginTop:"18px" }}>
-            <Fold eyebrow="Daily · before lifting" title="Shoulder rehab" color={C.purple} count={`${Object.values(rehabChecked).filter(Boolean).length}/${REHAB.length}`} open={open.rehab} onToggle={()=>setOpen(o=>({ ...o, rehab:!o.rehab }))}>
+            <Fold eyebrow="Daily · before lifting" title="Shoulder rehab" color={C.purple} count={`${rehabDone}/${REHAB.length}`} open={open.rehab} onToggle={()=>setOpen(o=>({ ...o, rehab:!o.rehab }))}>
               {REHAB.map((ex,i)=><ExCard key={i} ex={LIB_INDEX[ex.name]||ex} color={C.purple} done={!!rehabChecked[i]} onTap={()=>openDemo(ex.name, C.purple)}
                 right={<CheckBtn on={!!rehabChecked[i]} color={C.purple} label={ex.name} onToggle={()=>setRehabChecked(c=>({ ...c, [i]:!c[i] }))}/>}/>)}
             </Fold>
@@ -2253,14 +2578,16 @@ export default function App() {
             <Tag color={UI.ink3}>Streaks, records, effort</Tag>
             <h1 style={cond({ fontSize:"44px", color:C.teal, textShadow:`0 0 30px ${C.teal}66`, marginTop:"4px" })}>Progress</h1>
           </header>
+          <SectionHead title="Muscles this week" aside="hard sets"/>
+          <WeekCoverage findEx={findEx}/>
           <SectionHead title="12-week momentum" aside="active days / week"/>
           <MomentumChart/>
           <SectionHead title="This week"/>
           <WeekStats/>
-          <SectionHead title="Personal records" aside="log in any exercise"/>
+          <SectionHead title="Personal records" aside="from your logged sets"/>
           <PRProofBoard prWeights={prWeights}/>
           <SectionHead title="Backup"/>
-          <BackupCard custom={custom} overrides={overrides} prWeights={prWeights} onRestore={restoreBackup} toast={toast}/>
+          <BackupCard custom={custom} overrides={overrides} prWeights={prWeights} log={log} routines={mine} onRestore={restoreBackup} toast={toast}/>
         </>}
 
         {tab==="habits" && <>
