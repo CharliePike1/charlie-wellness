@@ -9,6 +9,7 @@ This is a single-user fitness and habits app that Charlie uses every day on his 
 ## Update, December 23 2026 (read this first; it supersedes parts below)
 
 - **Today is now one editable list.** It starts from the schedule; any swap, add, remove or reorder (arrows or drag) saves it for the day (`plan`, `planDone`). "Change workout" holds the routines, the body-part builder and the schedule presets. A Home / Gym toggle picks the exercise variant.
+- **My week** (`cw-week`): a strip on Today shows each weekday; any day can be reassigned or run today. Defaults are the original schedule.
 - **Routines** are data in `routines.js`: Full Body A/B/C (rotating "best for today"), V-Taper, Heavy Strength, Arms First, 20-Min Circuit, Bone Strength, Tendon Care, Yoga Flow and the flex sets. Saved routines live in `cw-my-routines`.
 - **Demos:** 35 exercises now have real videos (`exercise-videos.js`, `public/vid/`, wger.de, CC BY-SA 4.0, see `CREDITS.md`); the rest use photos or drawn figures. Each exercise also links to a YouTube search.
 - **Set logging** (`cw-log`: date, weight, reps) feeds "last time" hints, records and backups. Guided mode counts sets and runs a rest timer.

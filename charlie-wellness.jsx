@@ -1606,7 +1606,7 @@ function Sheet({ color=C.yellow, onClose, children }) {
   return (
     <div style={{ position:"fixed", inset:0, zIndex:9000 }}>
       <div onClick={onClose} style={{ position:"absolute", inset:0, background:"rgba(0,0,0,0.62)", backdropFilter:"blur(3px)", WebkitBackdropFilter:"blur(3px)", animation:"fadeIn .2s ease" }}/>
-      <div role="dialog" aria-modal="true" style={{ position:"absolute", left:0, right:0, bottom:0, maxWidth:"480px", margin:"0 auto", maxHeight:"88%", display:"flex", flexDirection:"column", background:UI.surface, border:`1px solid ${color}44`, borderBottom:"none", borderRadius:"24px 24px 0 0", padding:"10px 16px calc(env(safe-area-inset-bottom) + 16px)", animation:"sheetRise .28s cubic-bezier(.2,.9,.25,1)", boxShadow:`0 -12px 40px ${color}22` }}>
+      <div role="dialog" aria-modal="true" style={{ position:"absolute", left:0, right:0, bottom:0, maxWidth:"480px", margin:"0 auto", maxHeight:"88%", display:"flex", flexDirection:"column", background:UI.surface, border:`1px solid ${color}44`, borderBottomWidth:0, borderRadius:"24px 24px 0 0", padding:"10px 16px calc(env(safe-area-inset-bottom) + 16px)", animation:"sheetRise .28s cubic-bezier(.2,.9,.25,1)", boxShadow:`0 -12px 40px ${color}22` }}>
         <div style={{ width:"40px", height:"4px", borderRadius:"4px", background:UI.line, margin:"0 auto 12px", flexShrink:0 }}/>
         {children}
       </div>
@@ -2134,7 +2134,7 @@ function ChangeSheet({ routines, mine, equip, override, buildParts, accent, onUs
           <input id="routine-name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Tuesday Pump" autoComplete="off" style={{ ...searchStyle, padding:"12px" }}/>
           <button type="submit" disabled={!name.trim()} style={{ ...btnStyle("line"), width:"auto", padding:"12px 16px", opacity:name.trim()?1:0.5 }}>SAVE</button>
         </form>
-        {h("Or follow your weekly schedule")}
+        {h("Quick picks for today · AUTO follows your week")}
         <SessionPicker override={override} onSet={onSchedule}/>
       </div>
     </Sheet>
@@ -2249,18 +2249,71 @@ function GuidedWorkout({ items, findEx, color, log, addSet, isDone, markDone, on
   );
 }
 
+// ── My week: your original schedule, editable per day ──
+const WEEK_DEFAULT = { 0:"rest", 1:"B", 2:"A", 3:"yoga", 4:"B", 5:"A", 6:"rest" };
+const WEEK_ORDER = [1,2,3,4,5,6,0];
+const DAY_NAMES = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const WEEK_BASE = {
+  A:{ label:"Arms / Chest", short:"ARMS", color:C.yellow },
+  B:{ label:"Legs / Back", short:"LEGS", color:C.teal },
+  yoga:{ label:"Yoga Flow", short:"YOGA", color:C.purple },
+  rest:{ label:"Open day (you choose)", short:"OPEN", color:"#8a9094" },
+  full:{ label:"Best full body (rotates)", short:"FULL", color:C.orange },
+};
+const SHORT_NAMES = { fullA:"FULL A", fullB:"FULL B", fullC:"FULL C", vtaper:"V-TAPER", power:"HEAVY", arms:"ARMS 1ST", circuit:"CIRCUIT", bone:"BONE", tendon:"TENDON" };
+const weekMeta = (choice, routines) => {
+  if (WEEK_BASE[choice]) return WEEK_BASE[choice];
+  const r = routines.find(x => x.id===choice);
+  return r ? { label:r.name, short:SHORT_NAMES[r.id] || r.name.split(" ")[0].toUpperCase().slice(0,7), color:r.color } : WEEK_BASE.rest;
+};
+
+function MyWeekStrip({ choiceFor, routines, today, onOpen }) {
+  return (
+    <button onClick={onOpen} aria-label="Change my week" style={{ display:"block", width:"100%", marginTop:"10px", padding:0, background:"transparent", border:"none", cursor:"pointer" }}>
+      <span style={{ display:"grid", gridTemplateColumns:"repeat(7, minmax(0,1fr))", gap:"4px" }}>
+        {WEEK_ORDER.map(d => {
+          const m = weekMeta(choiceFor(d), routines), on = d===today;
+          return (
+            <span key={d} style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:"5px", padding:"8px 0", borderRadius:"11px", border:`1px solid ${on?m.color:UI.line}`, background:on?m.color+"26":UI.surface, boxShadow:on?`0 0 14px -4px ${m.color}`:"none", overflow:"hidden" }}>
+              <span style={mono({ fontSize:"9px", color:on?UI.ink:UI.ink3 })}>{DAY_NAMES[d].slice(0,3).toUpperCase()}</span>
+              <span style={mono({ fontSize:"7.5px", fontWeight:700, color:m.color, whiteSpace:"nowrap" })}>{m.short}</span>
+            </span>
+          );
+        })}
+      </span>
+      <span style={mono({ display:"block", textAlign:"right", marginTop:"5px", fontSize:"9px", letterSpacing:"0.12em", color:UI.ink3 })}>MY WEEK · TAP TO CHANGE</span>
+    </button>
+  );
+}
+
+function WeekSheet({ choiceFor, routines, today, changed, accent, onSet, onDo, onReset, onClose }) {
+  const options = [...Object.entries(WEEK_BASE), ...routines.filter(r => r.id!=="yoga").map(r => [r.id, { label:r.name }])];
+  return (
+    <Sheet color={accent} onClose={onClose}>
+      <SheetHead eyebrow="Your schedule" title="My week" sub="Pick what each day loads. Do today runs that workout right now, without changing your week." color={accent} onClose={onClose}/>
+      <div style={{ overflowY:"auto", minHeight:0, display:"flex", flexDirection:"column", gap:"8px", marginTop:"12px", WebkitOverflowScrolling:"touch" }}>
+        {WEEK_ORDER.map(d => {
+          const value = choiceFor(d), m = weekMeta(value, routines);
+          return (
+            <div key={d} style={{ display:"grid", gridTemplateColumns:"36px minmax(0,1fr) auto", gap:"8px", alignItems:"center", padding:"8px", borderRadius:"14px", border:`1px solid ${d===today?m.color:UI.line}`, background:`linear-gradient(115deg, ${m.color}1f, transparent 60%)` }}>
+              <span style={mono({ fontSize:"10px", fontWeight:700, color:d===today?m.color:UI.ink3, textTransform:"uppercase" })}>{DAY_NAMES[d].slice(0,3)}</span>
+              <select aria-label={`${DAY_NAMES[d]} workout`} value={value} onChange={e => onSet(d, e.target.value)} style={{ ...searchStyle, padding:"9px 8px", minWidth:0 }}>
+                {options.map(([k,o]) => <option key={k} value={k}>{o.label}</option>)}
+              </select>
+              <button onClick={() => onDo(value)} style={{ ...pillBtn(m.color), padding:"8px 9px", fontSize:"9px" }}>DO TODAY</button>
+            </div>
+          );
+        })}
+        <button onClick={onReset} disabled={!changed} style={{ ...btnStyle("line"), opacity:changed?1:0.45, marginTop:"4px" }}>RESET TO MY ORIGINAL WEEK</button>
+      </div>
+    </Sheet>
+  );
+}
+
 export default function App() {
   const [tab,setTab] = useState("today");
   const [dayOverride, setDayOverride] = usePersisted("dayOverride", null); // null | "A" | "B" | "flex" | "custom"
   const [buildParts, setBuildParts] = usePersisted("buildParts", []);
-  const day = useMemo(()=>{
-    if(dayOverride==="custom" && buildParts.length) return { type:"lift", split:"custom", parts:buildParts };
-    if(dayOverride==="A")    return { type:"lift", split:"A" };
-    if(dayOverride==="B")    return { type:"lift", split:"B" };
-    if(dayOverride==="flex") return { type:"flex", isWeekend:false };
-    return getDayPlan();
-  },[dayOverride, buildParts]);
-  const splitKey = day.split==="custom" ? "custom:"+day.parts.join("+") : day.split;
   const today = new Date().toLocaleDateString("en-US",{ weekday:"long", month:"short", day:"numeric" });
 
   // ── Persisted state: survives app close, auto-resets at midnight ──
@@ -2327,6 +2380,28 @@ export default function App() {
     }),
   ], []);
 
+  // ── Your week: the original schedule unless you change a day ──
+  const [week, setWeek] = useStoredJSON("cw-week", {});
+  const allRoutines = [...routines, ...mine];
+  const nextFull = lastFull ? (lastFull.d===isoDay() ? lastFull.id : FULL_BODY[(FULL_BODY.indexOf(lastFull.id)+1) % FULL_BODY.length]) : FULL_BODY[0];
+  const choiceFor = d => { const c = week[d]; return c && (WEEK_BASE[c] || allRoutines.some(r=>r.id===c)) ? c : WEEK_DEFAULT[d]; };
+  const dow = new Date().getDay();
+  const todayChoice = choiceFor(dow);
+  const day = useMemo(()=>{
+    if(dayOverride==="custom" && buildParts.length) return { type:"lift", split:"custom", parts:buildParts };
+    if(dayOverride==="A")    return { type:"lift", split:"A" };
+    if(dayOverride==="B")    return { type:"lift", split:"B" };
+    if(dayOverride==="flex") return { type:"flex", isWeekend:false };
+    if(dayOverride==="rest") return { type:"flex", isWeekend:true };
+    if(todayChoice==="A" || todayChoice==="B") return { type:"lift", split:todayChoice };
+    if(todayChoice==="yoga") return { type:"flex", isWeekend:false };
+    if(todayChoice==="rest") return { type:"flex", isWeekend:true };
+    return { type:"routine", id:todayChoice==="full" ? nextFull : todayChoice };
+  },[dayOverride, buildParts, todayChoice, nextFull]);
+  const splitKey = day.split==="custom" ? "custom:"+day.parts.join("+") : day.split;
+  const dayRoutine = day.type==="routine" ? allRoutines.find(r=>r.id===day.id) : null;
+  const slotsFor = (r, where=equip) => uniqByName(r.slots.map(s=>({ name:s[where], sets:s.sets })).filter(i=>findEx(i.name)));
+
   // ── HIIT (unchanged) ──
   const [impactMode, setImpactMode] = usePersisted("impactMode", "high");
   const [hiitSwaps, setHiitSwaps] = usePersisted("hiitSwaps", {});
@@ -2348,16 +2423,18 @@ export default function App() {
   },[day,liftSwaps,splitKey,customByName]);
 
   const yogaDay = day.type==="flex" && (!day.isWeekend || dayOverride==="flex");
-  const scheduledItems = liftExercises ? liftExercises.map(e=>({ name:e.name, sets:e.sets }))
+  const scheduledItems = dayRoutine ? slotsFor(dayRoutine) : liftExercises ? liftExercises.map(e=>({ name:e.name, sets:e.sets }))
     : yogaDay ? routines.find(r=>r.id==="yoga").slots.map(s=>({ name:s.home, sets:s.sets })) : [];
   const derived = uniqByName([...scheduledItems, ...addons.map(name=>({ name, sets:findEx(name)?.sets }))]).filter(it=>findEx(it.name));
   const items = plan ? plan.items.filter(it=>findEx(it.name)) : derived;
 
-  const baseAccent = day.split==="custom" ? BODY_COLOR[day.parts[0]] : day.type==="lift" ? (day.split==="A"?C.yellow:C.teal) : yogaDay ? C.purple : C.orange;
-  const baseTitle = day.split==="custom" ? day.parts : day.type==="lift" ? (day.split==="A"?["Arms","Chest"]:["Legs","Back"]) : yogaDay ? ["Yoga Flow"] : ["Your Call"];
+  const baseAccent = dayRoutine ? dayRoutine.color : day.split==="custom" ? BODY_COLOR[day.parts[0]] : day.type==="lift" ? (day.split==="A"?C.yellow:C.teal) : yogaDay ? C.purple : C.orange;
+  const baseTitle = dayRoutine ? dayRoutine.title : day.split==="custom" ? day.parts : day.type==="lift" ? (day.split==="A"?["Arms","Chest"]:["Legs","Back"]) : yogaDay ? ["Yoga Flow"] : ["Your Call"];
   const accent = plan?.color || baseAccent;
   const title = plan?.title || baseTitle;
   const titleColors = !plan && day.split==="custom" ? day.parts.map(p=>BODY_COLOR[p]) : null;
+  const activeRoutine = plan ? plan.routine : dayRoutine?.id;
+  const source = plan ? plan.source : dayRoutine?.source;
 
   // ── Checking things off ──
   const isDone = name => {
@@ -2366,12 +2443,12 @@ export default function App() {
   };
   const markDone = (it, on) => {
     setPlanDone(p=>({ ...p, [it.name]: on ? parseSets(it.sets || findEx(it.name)?.sets) : 0 }));
-    if (on && FULL_BODY.includes(plan?.routine)) setLastFull({ id:plan.routine, d:isoDay() });
+    if (on && FULL_BODY.includes(activeRoutine)) setLastFull({ id:activeRoutine, d:isoDay() });
   };
 
   // ── Editing today's list ──
   const edit = fn => setPlan(p=>{
-    const cur = p || { items:derived, title:baseTitle, color:baseAccent };
+    const cur = p || { items:derived, title:baseTitle, color:baseAccent, routine:dayRoutine?.id, source:dayRoutine?.source };
     return { ...cur, dirty:true, items:fn(cur.items) };
   });
   const todayNames = new Set(items.map(i=>i.name));
@@ -2383,7 +2460,6 @@ export default function App() {
   const removeItem = name => { edit(list=>list.filter(i=>i.name!==name)); toast(`Removed ${name}`); };
   const reorder = (from, to) => edit(list=>{ const next=[...list]; const [moved]=next.splice(from,1); next.splice(to,0,moved); return next; });
 
-  const slotsFor = (r, where=equip) => uniqByName(r.slots.map(s=>({ name:s[where], sets:s.sets })).filter(i=>findEx(i.name)));
   const planFrom = (r, where) => ({ routine:r.id, title:r.title, color:r.color, source:r.source, items:slotsFor(r, where) });
   const useRoutine = r => { setPlan(planFrom(r)); setSheet(null); setArranging(false); toast(`${r.name} is today's workout`); window.scrollTo(0,0); };
   const addRoutine = r => {
@@ -2393,11 +2469,27 @@ export default function App() {
   };
   const changeEquip = where => {
     setEquip(where);
-    const r = routines.find(x=>x.id===plan?.routine);
-    if (r && !plan.dirty) { setPlan(planFrom(r, where)); toast(where==="gym" ? "Switched to gym moves" : "Switched to home moves"); }
+    const r = plan ? allRoutines.find(x=>x.id===plan.routine) : dayRoutine;
+    if (r && !plan?.dirty) { if (plan) setPlan(planFrom(r, where)); toast(where==="gym" ? "Switched to gym moves" : "Switched to home moves"); }
     else toast(where==="gym" ? "Routines will use gym moves" : "Routines will use band and dumbbell moves");
   };
   const chooseSchedule = k => { setPlan(null); setDayOverride(k); setSheet(null); };
+  const doDay = choice => {
+    if (choice==="A" || choice==="B") chooseSchedule(choice);
+    else if (choice==="yoga") chooseSchedule("flex");
+    else if (choice==="rest") chooseSchedule("rest");
+    else useRoutine(allRoutines.find(r=>r.id===(choice==="full" ? nextFull : choice)));
+    window.scrollTo(0,0);
+  };
+  const followWeek = () => {
+    if (plan?.dirty) { toast("Saved. Today's edited list stays; use Do today to switch"); return; }
+    setPlan(null); setDayOverride(null);
+  };
+  const setWeekDay = (d, value) => {
+    setWeek(w=>{ const n={ ...w }; if (value===WEEK_DEFAULT[d]) delete n[d]; else n[d]=value; return n; });
+    if (d===dow) followWeek();
+  };
+  const resetWeek = () => { setWeek({}); followWeek(); };
   const toggleBuild = p => {
     const cur = dayOverride==="custom" && !plan ? buildParts : [];
     const next = cur.includes(p) ? cur.filter(x=>x!==p) : [...cur, p];
@@ -2456,7 +2548,6 @@ export default function App() {
   const pct = items.length ? Math.min(100, Math.round(workDone/(items.length+REHAB.length)*100)) : 0;
   const setCount = items.reduce((a,i)=>a+parseSets(i.sets),0);
   const suggestions = suggestionsFor(day.type==="lift" ? day.split : "flex", day.parts);
-  const nextFull = lastFull ? (lastFull.d===isoDay() ? lastFull.id : FULL_BODY[(FULL_BODY.indexOf(lastFull.id)+1) % FULL_BODY.length]) : FULL_BODY[0];
   const hero = routines.find(r=>r.id===nextFull) || routines[0];
   const cueCat = items.map(i=>findEx(i.name)?.cat?.replace("core_acc","core")).find(c=>c && SCIENCE_CUES[c]) || null;
 
@@ -2470,7 +2561,7 @@ export default function App() {
         setSheet(null);
         if (name===old.name) return;
         if (inToday(name)) { toast(`${name} is already in today's workout`); return; }
-        edit(list=>list.map(it=>it.name===old.name ? { name, sets:plan?.routine ? it.sets : findEx(name)?.sets } : it));
+        edit(list=>list.map(it=>it.name===old.name ? { name, sets:activeRoutine ? it.sets : findEx(name)?.sets } : it));
         toast(`Swapped in ${name}`);
       } });
   };
@@ -2491,6 +2582,8 @@ export default function App() {
       {sheet?.kind==="new" && <NewExerciseSheet existing={n=>!!findEx(n)} onSave={saveCustom} onClose={()=>setSheet(null)}/>}
       {sheet?.kind==="change" && <ChangeSheet routines={routines} mine={mine} equip={equip} override={plan ? "plan" : dayOverride} buildParts={buildParts} accent={accent}
         onUse={useRoutine} onAdd={addRoutine} onSchedule={chooseSchedule} onToggleBuild={toggleBuild} onSave={saveRoutine} onDeleteMine={id=>setMine(m=>m.filter(r=>r.id!==id))} onClose={()=>setSheet(null)}/>}
+      {sheet?.kind==="week" && <WeekSheet choiceFor={choiceFor} routines={allRoutines} today={dow} changed={Object.keys(week).length>0} accent={accent}
+        onSet={setWeekDay} onDo={doDay} onReset={resetWeek} onClose={()=>setSheet(null)}/>}
       <Toast msg={toastMsg}/>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap');
@@ -2517,13 +2610,14 @@ export default function App() {
             <button onClick={()=>setSheet({ kind:"change" })} style={{ ...btnStyle("line"), flex:1, borderColor:accent+"77", color:accent }}>⇄ CHANGE WORKOUT</button>
             <EquipToggle equip={equip} onChange={changeEquip}/>
           </div>
+          <MyWeekStrip choiceFor={choiceFor} routines={allRoutines} today={dow} onOpen={()=>setSheet({ kind:"week" })}/>
           {!pulseDismissed && coachPulse && <div style={{ marginTop:"16px" }}><CoachPulseBrief pulse={coachPulse} onDismiss={dismissPulse}/></div>}
-          {!FULL_BODY.includes(plan?.routine) && <HeroCard routine={hero} equip={equip} onStart={useRoutine}/>}
+          {!FULL_BODY.includes(activeRoutine) && <HeroCard routine={hero} equip={equip} onStart={useRoutine}/>}
 
           <SectionHead title="Today's workout" aside={items.length ? `${items.length} moves · ${setCount} sets` : ""}/>
           {items.length>0 && <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:"8px", marginBottom:"10px" }}>
             <button onClick={()=>setArranging(a=>!a)} aria-pressed={arranging} style={pillBtn(accent, arranging)}>{arranging ? "✓ DONE ARRANGING" : "⇅ REORDER · REMOVE"}</button>
-            {plan?.source && <a href={plan.source} target="_blank" rel="noopener noreferrer" style={mono({ fontSize:"10px", letterSpacing:"0.08em", color:UI.ink2 })}>SOURCE VIDEO ↗</a>}
+            {source && <a href={source} target="_blank" rel="noopener noreferrer" style={mono({ fontSize:"10px", letterSpacing:"0.08em", color:UI.ink2 })}>SOURCE VIDEO ↗</a>}
           </div>}
           {!arranging && cueCat && <ScienceCue category={cueCat} color={accent}/>}
           {items.length>0
